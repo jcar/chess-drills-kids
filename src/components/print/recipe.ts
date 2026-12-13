@@ -15,6 +15,16 @@ export interface RecipeStep {
   to: Square;
   /** For castling: the rook's hop, drawn as a second arrow. */
   rook?: { from: Square; to: Square };
+  /** The position right after this move. */
+  fen: string;
+}
+
+/** One small board on the card: a few moves, with only their arrows. */
+export interface RecipeStage {
+  /** The position after the stage's last move. */
+  fen: string;
+  steps: RecipeStep[];
+  castle: boolean;
 }
 
 export interface Recipe {
@@ -48,7 +58,31 @@ export function buildRecipe(plugin: OpeningPlugin): Recipe {
     const m = game.move(san);
     if (m.color !== plugin.playerColor) continue;
     const castle = m.isKingsideCastle() || m.isQueensideCastle();
-    steps.push({ n: steps.length + 1, san: m.san, piece: m.piece, from: m.from, to: m.to, ...(castle ? { rook: ROOK_HOP[m.to] } : {}) });
+    steps.push({ n: steps.length + 1, san: m.san, piece: m.piece, from: m.from, to: m.to, fen: game.fen(), ...(castle ? { rook: ROOK_HOP[m.to] } : {}) });
   }
   return { fen: game.fen(), color: plugin.playerColor, steps };
+}
+
+/**
+ * Split the recipe into small boards so no board gets busy: the first `firstSize`
+ * moves, then the rest in chunks of `restSize`, and castling always on its own board.
+ */
+export function recipeStages(r: Recipe, firstSize = 5, restSize = 5): RecipeStage[] {
+  const stages: RecipeStage[] = [];
+  let chunk: RecipeStep[] = [];
+  const flush = () => {
+    if (chunk.length) stages.push({ fen: chunk[chunk.length - 1].fen, steps: chunk, castle: false });
+    chunk = [];
+  };
+  for (const s of r.steps) {
+    if (s.rook) {
+      flush();
+      stages.push({ fen: s.fen, steps: [s], castle: true });
+      continue;
+    }
+    chunk.push(s);
+    if (chunk.length >= (stages.length === 0 ? firstSize : restSize)) flush();
+  }
+  flush();
+  return stages;
 }

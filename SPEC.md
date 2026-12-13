@@ -322,3 +322,7 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   - Advance blueprint and recipe: …Nd7, …Be7, …Nh6 (the e5 pawn takes away f6), castle.
   - Bots: a node's branch moves stay reachable in the engine phase (scored with searchmoves).
   - `npm run validate` scores the played move from the same MultiPV search when it can.
+- 2026-12-13 (parent review of round 2): the Starter level skips London 1.4's two advanced ideas,
+  which move to a later lesson; …e6-first stays an undo where the engine says it costs; blueprints
+  keep ending castled; recipe cards were too busy, so each card is now small boards of at most five
+  moves, with castling on its own board.

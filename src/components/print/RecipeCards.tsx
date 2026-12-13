@@ -6,7 +6,7 @@
 import { ArrowLeft, Castle, Crown, Printer, Shield, Star, Swords, type LucideIcon } from "lucide-react";
 import { PLUGINS } from "../../plugins/registry.ts";
 import type { OpeningPlugin } from "../../plugins/types.ts";
-import { buildRecipe, type Recipe } from "./recipe.ts";
+import { buildRecipe, recipeStages, type Recipe, type RecipeStage } from "./recipe.ts";
 import { PIECE_IMAGES } from "./pieces.ts";
 import { StaticBoard, type BoardArrow } from "./StaticBoard.tsx";
 import "./print.css";
@@ -14,8 +14,8 @@ import "./print.css";
 const WORLD_ICONS: Record<OpeningPlugin["fallbackIcon"], LucideIcon> = { castle: Castle, shield: Shield, swords: Swords, crown: Crown, star: Star };
 const ACCENT_BG: Record<OpeningPlugin["accentTheme"], string> = { emerald: "bg-emerald-600", amber: "bg-amber-500", sapphire: "bg-blue-600", crimson: "bg-rose-600" };
 
-function recipeArrows(r: Recipe): BoardArrow[] {
-  return r.steps.flatMap((s): BoardArrow[] => {
+function stageArrows(st: RecipeStage): BoardArrow[] {
+  return st.steps.flatMap((s): BoardArrow[] => {
     const color = s.n % 2 ? "emerald" : "sapphire";
     const main: BoardArrow = { from: s.from, to: s.to, color, label: s.n };
     return s.rook ? [main, { from: s.rook.from, to: s.rook.to, color, minor: true }] : [main];
@@ -47,20 +47,24 @@ function Card({ plugin }: { plugin: OpeningPlugin }) {
         <img src={PIECE_IMAGES[`${plugin.playerColor}k`]} alt={plugin.playerColor === "w" ? "You play White" : "You play Black"} className="h-20 w-20 rounded-full bg-slate-200 p-1" />
       </header>
       {recipe ? (
-        <>
-          <div className="recipe-board mx-auto w-full max-w-[560px]">
-            <StaticBoard fen={recipe.fen} orientation={recipe.color} arrows={recipeArrows(recipe)} title={`${plugin.title} setup`} />
-          </div>
-          <ol className="mt-5 flex flex-wrap justify-center gap-3" aria-label="moves in order">
-            {recipe.steps.map((s) => (
-              <li key={s.n} className="flex items-center gap-1 rounded-2xl bg-slate-100 py-1 pr-2 pl-1" aria-label={`${s.n}: ${s.san}`}>
-                <span className={`grid h-11 w-11 place-items-center rounded-full text-2xl font-black text-white ${s.n % 2 ? "bg-emerald-600" : "bg-blue-600"}`}>{s.n}</span>
-                <img src={PIECE_IMAGES[recipe.color + s.piece]} alt="" className="h-12 w-12" />
-                {s.rook && <img src={PIECE_IMAGES[`${recipe.color}r`]} alt="" className="-ml-3 h-12 w-12" />}
-              </li>
-            ))}
-          </ol>
-        </>
+        <div className="recipe-stages grid grid-cols-2 gap-x-5 gap-y-4">
+          {recipeStages(recipe).map((st, i, all) => (
+            <section key={i} className={`flex flex-col items-center ${all.length % 2 && i === all.length - 1 ? "col-span-2" : ""}`} aria-label={st.castle ? "castle" : `moves ${st.steps[0].n} to ${st.steps.at(-1)!.n}`}>
+              <div className="recipe-board w-full">
+                <StaticBoard fen={st.fen} orientation={recipe.color} arrows={stageArrows(st)} title={`${plugin.title} step ${i + 1}`} />
+              </div>
+              <ol className="mt-2 flex flex-wrap justify-center gap-1" aria-label="moves in order">
+                {st.steps.map((s) => (
+                  <li key={s.n} className="flex items-center gap-0.5 rounded-2xl bg-slate-100 py-0.5 pr-1.5 pl-0.5" aria-label={`${s.n}: ${s.san}`}>
+                    <span className={`grid h-8 w-8 place-items-center rounded-full text-lg font-black text-white ${s.n % 2 ? "bg-emerald-600" : "bg-blue-600"}`}>{s.n}</span>
+                    <img src={PIECE_IMAGES[recipe.color + s.piece]} alt="" className="h-9 w-9" />
+                    {s.rook && <img src={PIECE_IMAGES[`${recipe.color}r`]} alt="" className="-ml-3 h-9 w-9" />}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ))}
+        </div>
       ) : (
         <p className="text-lg text-rose-700">This world's recipe has a move that doesn't work. Tell the app's grown-up.</p>
       )}

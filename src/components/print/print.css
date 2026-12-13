@@ -38,7 +38,8 @@
   .recipe-card:last-child {
     break-after: auto;
   }
+  /* Small boards, two per row, so a whole card fits one Letter page. */
   .recipe-card .recipe-board {
-    width: 6in !important;
+    width: 3.25in !important;
   }
 }

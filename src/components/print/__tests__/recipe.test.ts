@@ -41,3 +41,17 @@ describe("recipe cards", () => {
     expect(r.steps.map((s) => s.san)).toEqual(["c6", "d5"]);
   });
 });
+
+describe("recipe stages (a few arrows per board)", () => {
+  it("puts at most five moves on a board and castling on its own", async () => {
+    const { recipeStages } = await import("../recipe.ts");
+    for (const plugin of PLUGINS) {
+      const stages = recipeStages(buildRecipe(plugin));
+      expect(stages.flatMap((s) => s.steps.map((x) => x.n))).toEqual(buildRecipe(plugin).steps.map((x) => x.n));
+      for (const st of stages) {
+        expect(st.steps.length).toBeLessThanOrEqual(5);
+        if (st.steps.some((x) => x.rook)) expect(st.steps).toHaveLength(1);
+      }
+    }
+  });
+});
