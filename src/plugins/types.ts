@@ -65,6 +65,8 @@ export interface OpeningNode {
   kind: "concept" | "tactics" | "boss";
   /** Usually the standard start. */
   startingFen: string;
+  /** Explorer data for this node's bot, if not the plugin's (e.g. a 1.d4 node in a 1.e4 world). */
+  explorer?: string;
   /** For Black nodes: White's first move, animated before the kid plays. */
   leadInOpponentMoveSan?: string;
   blueprintSteps: BlueprintStep[];

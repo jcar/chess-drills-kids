@@ -3,7 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 // Real engine, real board taps, iPad sizes. WebKit needs system libraries
 // (`sudo npx playwright install-deps`); until then Chromium with iPad
 // emulation stands in.
-const PORT = 5191;
+// PW_PORT lets parallel checkouts (git worktrees) run e2e without sharing a dev server.
+const PORT = Number(process.env.PW_PORT ?? 5191);
 
 export default defineConfig({
   testDir: "e2e",

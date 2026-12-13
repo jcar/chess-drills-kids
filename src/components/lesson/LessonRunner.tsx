@@ -23,10 +23,11 @@ const STAGES: { phase: Phase[]; icon: typeof Eye; label: string }[] = [
 ];
 
 export function LessonRunner({ plugin, node, onExit }: { plugin: OpeningPlugin; node: OpeningNode; onExit: () => void }) {
-  const [explorer, setExplorer] = useState<ExplorerTree | null | undefined>(plugin.explorer ? undefined : null);
+  const explorerId = node.explorer ?? plugin.explorer;
+  const [explorer, setExplorer] = useState<ExplorerTree | null | undefined>(explorerId ? undefined : null);
   useEffect(() => {
-    if (plugin.explorer) void loadExplorer(plugin.explorer).then(setExplorer);
-  }, [plugin.explorer]);
+    if (explorerId) void loadExplorer(explorerId).then(setExplorer);
+  }, [explorerId]);
   if (explorer === undefined) return <div className="h-app grid place-items-center text-slate-400">…</div>;
   return <Lesson plugin={plugin} node={node} explorer={explorer} onExit={onExit} />;
 }
