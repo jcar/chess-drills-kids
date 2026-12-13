@@ -90,28 +90,31 @@ describe("praise", () => {
     expect(praise("queen-raid-masters", "d4 e6 Bf4 Qh4 Bxc7 d6", "Nf3")).toEqual(LINES.queenKick);
   });
 
-  it("every line praise or a habit can say is in the node's lines (so it gets recorded)", () => {
-    for (const n of london.nodes) {
+  // One test per lesson, each position once (lines share most of their positions).
+  for (const n of london.nodes) {
+    it(`${n.id}: every line praise or a habit can say is in the node's lines (so it gets recorded)`, () => {
       const known = new Set(pluginLines({ ...london, nodes: [n] }).map((l) => l.voiceId));
+      const fens = new Set<string>();
       for (const line of ["", ...n.engineCheckedLines]) {
         const g = new Chess(n.startingFen);
-        const fens = [g.fen()];
+        fens.add(g.fen());
         for (const s of sanList(line)) {
           g.move(s);
-          fens.push(g.fen());
-        }
-        for (const fen of fens) {
-          if (new Chess(fen).turn() !== "w") continue;
-          for (const san of new Chess(fen).moves()) {
-            const a = new Chess(fen);
-            a.move(san);
-            const said = [n.praise?.(new Chess(fen), a, san), n.detectHabitTrap?.(new Chess(fen), a, san)];
-            for (const l of said) if (l) expect(known, `${n.id}: ${san} at ${fen} says ${l.voiceId}`).toContain(l.voiceId);
-          }
+          fens.add(g.fen());
         }
       }
-    }
-  });
+      for (const fen of fens) {
+        const before = new Chess(fen);
+        if (before.turn() !== "w") continue;
+        for (const san of before.moves()) {
+          const a = new Chess(fen);
+          a.move(san);
+          const said = [n.praise?.(new Chess(fen), a, san), n.detectHabitTrap?.(new Chess(fen), a, san)];
+          for (const l of said) if (l) expect(known, `${n.id}: ${san} at ${fen} says ${l.voiceId}`).toContain(l.voiceId);
+        }
+      }
+    });
+  }
 });
 
 describe("review drills", () => {
