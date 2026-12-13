@@ -170,6 +170,7 @@ the Missed Positions list and the review queue.
 | 1.3 | `bishop-hideout-castle` | `h3` "little house" so `Bf4` can drop to `h2`; `Bd3`; `O-O`. |
 | 1.4 | `chaos-punisher` | `1…e5?! dxe5`; early `…Qb6` vs `b2`; `…Bb4+` → `c3`/`Nbd2`. |
 | 1.5 | `london-boss-arena` | Boss spar, rotating all four personas. |
+| 1.6 | `queen-raid-masters` | Advanced, after the boss. `1…e5 2.dxe5 Nc6 3.Nf3 Qe7 4.Bf4 Qb4+` → `Bd2` only; `…Qxb2` → `Nc3`; `…Bb4` → `Rb1`; `…Qa3` → `Nd5`. Early `…Qf6`/`…Qh4` after `1…e6 2.Bf4` → `Bxc7`. |
 
 ### 7.2 `caro-kann`: Caro-Kann Shield (Black, order 2, amber)
 
@@ -322,11 +323,12 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   - Advance blueprint and recipe: …Nd7, …Be7, …Nh6 (the e5 pawn takes away f6), castle.
   - Bots: a node's branch moves stay reachable in the engine phase (scored with searchmoves).
   - `npm run validate` scores the played move from the same MultiPV search when it can.
-- 2026-12-13 (parent review of round 2): the Starter level skips London 1.4's two advanced ideas,
-  which move to a later lesson; …e6-first stays an undo where the engine says it costs; blueprints
+- 2026-12-13 (parent review of round 2): London 1.4's two advanced ideas move to a
+  later lesson (1.6, below); …e6-first stays an undo where the engine says it costs; blueprints
   keep ending castled; recipe cards were too busy, so each card is now small boards of at most five
   moves, with castling on its own board.
 - 2026-12-13 (art): the parent chose the Knight-Bot coach mascot. A character sheet (scripts/assets/refs,
   not shipped) is the reference for five poses (happy, cheer, think, point, oops), picked from the
   lesson state. World badges and 8 kid crests replace the icon tiles, which stay as the fallback.
   The pipeline gained reference images (from ../chess-club).
+- 2026-12-13: 1.4 no longer teaches the …Qb4+ defence or Bxc7 against early queen raids; they moved to the new advanced lesson 1.6 (parent's decision: too hard for the youngest, teach later).
