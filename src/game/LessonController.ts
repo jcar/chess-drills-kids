@@ -192,7 +192,8 @@ export class LessonController {
       if (mv.captured) sfx.capture();
       else sfx.move();
       this.syncBoard({ lastMove: [mv.from, mv.to], shapes: step.shapes });
-      await (step.voice ? speak(step.voice) : pause(900));
+      // Opponent moves usually have no line: keep them brisk so the blueprint stays short.
+      await (step.voice ? speak(step.voice) : pause(550));
       await pause(300);
     }
     if (run !== this.run) return;
@@ -203,7 +204,9 @@ export class LessonController {
   }
 
   // --- Stages 2–4 ---
-  async startStage(phase: "guided" | "recall" | "boss") {
+  async startStage(requested: "guided" | "recall" | "boss") {
+    // A boss node (an arena) is just the boss game after its recap.
+    const phase = this.node.kind === "boss" ? "boss" : requested;
     const run = ++this.run;
     stopSpeaking();
     this.deps.engine.abortAnalysis();

@@ -24,6 +24,17 @@ for (const p of plugins) problems.push(...validatePlugin(p));
 
 const engine = createNodeEngine();
 let checked = 0;
+
+/**
+ * cp the move loses against the engine's best. The hash table carries over between
+ * searches, so the two scores can disagree slightly: the best move itself always loses 0.
+ */
+async function lossOf(fen: string, uci: string): Promise<{ loss: number; best: string | null }> {
+  const best = await engine.analyze(fen, { depth: DEPTH, multiPV: 1 });
+  if (best.bestMove === uci) return { loss: 0, best: best.bestMove };
+  const played = await engine.analyze(fen, { depth: DEPTH, multiPV: 1, searchMoves: [uci] });
+  return { loss: Math.max(0, (best.lines[0]?.cp ?? 0) - (played.lines[0]?.cp ?? 0)), best: best.bestMove };
+}
 for (const p of plugins) {
   for (const node of p.nodes) {
     for (const line of node.engineCheckedLines) {
@@ -32,11 +43,9 @@ for (const p of plugins) {
         const fen = game.fen();
         const mv = game.move(san);
         if (mv.color !== p.playerColor) continue;
-        const best = await engine.analyze(fen, { depth: DEPTH, multiPV: 1 });
-        const played = await engine.analyze(fen, { depth: DEPTH, multiPV: 1, searchMoves: [mv.lan] });
-        const loss = (best.lines[0]?.cp ?? 0) - (played.lines[0]?.cp ?? 0);
+        const { loss, best } = await lossOf(fen, mv.lan);
         checked++;
-        if (loss > THRESHOLDS.sound) problems.push(`${node.id}: "${line}" teaches ${mv.san}, which loses ${loss} cp (best ${best.bestMove})`);
+        if (loss > THRESHOLDS.sound) problems.push(`${node.id}: "${line}" teaches ${mv.san}, which loses ${loss} cp (best ${best})`);
       }
     }
     // Check 3: a gentle 'nudge' must only ever fire on a sound move.
@@ -58,9 +67,7 @@ for (const p of plugins) {
           const trap = node.detectHabitTrap(new Chess(fen), after, san);
           if (trap?.severity !== "nudge") continue;
           const uci = new Chess(fen).move(san).lan;
-          const best = await engine.analyze(fen, { depth: DEPTH, multiPV: 1 });
-          const played = await engine.analyze(fen, { depth: DEPTH, multiPV: 1, searchMoves: [uci] });
-          const loss = (best.lines[0]?.cp ?? 0) - (played.lines[0]?.cp ?? 0);
+          const { loss } = await lossOf(fen, uci);
           checked++;
           if (loss > THRESHOLDS.sound) problems.push(`${node.id}: habit "${trap.trapId}" is a 'nudge' but ${san} loses ${loss} cp at ${fen}; make it 'undo'`);
         }

@@ -302,3 +302,14 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   - **Daily session:** warm-up → Shield Check (if anything is due) → the kid picks a world → that
     world's next lesson → "Great practice today!". The Tournament Warm-up (3 minutes) doesn't touch
     the review schedule.
+- 2026-12-13 (round 2, London 1.2–1.5, all engine-checked at depth 14):
+  - 1.2 adds …c5 + …Qb6 (queen guards the b-pawn: Qc2 with the knight on f3, Qb3 with it on d2;
+    both are accepted), take-backs, trading bishops when …Bd6 comes, and the c-pawn taking back on d3.
+  - 1.3 starts after 1.d4 d5 2.Bf4 Nf6 3.e3 (the kids know the start from 1.1–1.2). Without h3,
+    answer …Nh5 with Be5 or Bg5 (Bg3 is about a third of a pawn worse).
+  - 1.4 changed from "London on autopilot" to "develop, chase the queen, take free pawns". After
+    1…e5 2.dxe5 an automatic e3 is often bad, and against …Qb4+ only Bd2 holds.
+  - 1.5 is a boss-only arena (`kind: "boss"`: blueprint recap, then straight to the boss) with all
+    five personas and 14 boss moves.
+  - Blueprint opponent moves play faster (0.55 s) so blueprints that end castled stay short.
+  - `npm run validate`: the engine's best move always counts as 0 cp lost (the hash table carries over).

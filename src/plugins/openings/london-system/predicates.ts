@@ -14,7 +14,7 @@ const v = (voiceId: string, voiceText: string): VoiceLine => ({ voiceId: `london
 /** Lines the predicates can say (habit traps and praise). Every one is listed in a node's extraLines. */
 export const LINES = {
   e3TrapsBishop: v("habit.e3-traps-bishop", "Oops! That pawn traps your bishop inside. Bishop out first!"),
-  nc3BlocksPyramid: v("habit.nc3-blocks-pyramid", "That knight stands where the pyramid pawn goes. Try the other square!"),
+  nc3BlocksPyramid: v("habit.nc3-blocks-pyramid", "That knight blocks the pyramid pawn. Try the other square!"),
 
   center: v("praise.center", "Center pawn! You grabbed the middle."),
   bishopFirst: v("praise.bishop-first", "Bishop out first, before the door closes!"),
@@ -25,7 +25,7 @@ export const LINES = {
   otherBishop: v("praise.other-bishop", "Other bishop out. Now your king can castle!"),
   castle: v("praise.castle", "Castled! Your king is safe in the corner."),
   littleHouse: v("praise.little-house", "A little house for your bishop! Smart thinking."),
-  intoHouse: v("praise.into-house", "Bishop hops into its little house. Safe and sound!"),
+  intoHouse: v("praise.into-house", "Bishop hops into its little house!"),
   escape: v("praise.escape", "Nice escape! That piece is safe now."),
   guarded: v("praise.guarded", "You guarded it! Their attack gets nothing."),
   takeBack: v("praise.take-back", "You took it back! Even trade."),
