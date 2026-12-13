@@ -1,23 +1,39 @@
 // One review position (Shield Check or Tournament Warm-up), graded live by the
 // coach. A sound move ("great" or "gift") passes. Anything else: the coach says
 // why with arrows, the board rewinds, the strong move is drawn, and the kid plays it.
+// Stuck? The clue ladder (idle timer or the lightbulb) makes the piece glow, then
+// draws the move. A wrong move already shows the whole move, the ladder's top step.
 
 import { Chess, type Color, type Square } from "chess.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { legalDests } from "../../chess/position.ts";
 import { speak } from "../../audio/VoiceCoach.ts";
 import { sfx } from "../../audio/SoundEngine.ts";
-import { gradeMove } from "../../engine/CoachEvaluator.ts";
+import { coachAnalysis, gradeMove } from "../../engine/CoachEvaluator.ts";
 import { COACH } from "../../engine/config.ts";
 import { getEngine } from "../../engine/StockfishWorkerClient.ts";
+import { clueLine, clueMove, clueMsFromUrl, moveClue } from "../../game/clues.ts";
+import { LEVELS } from "../../game/levels.ts";
 import type { DrawableShape, OpeningNode } from "../../plugins/types.ts";
 import { REVIEW } from "../../lines/warmups.ts";
+import { recordStat, useActiveProfile } from "../../store/useProfileStore.ts";
 import { ChessgroundBoard } from "../board/ChessgroundBoard.tsx";
+import { ShellClueButton } from "../board/ClueButton.tsx";
+import { useClueLadder } from "../board/useClueLadder.ts";
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let rightIndex = 0;
+/** How long an old mistake (`ghost`) stays drawn beside the kid's new answer. */
+const GHOST_MS = 1600;
 
 type Phase = "play" | "grading" | "explain" | "show" | "finished";
+
+export interface DrillDoneInfo {
+  /** The kid's first move was the good one. */
+  firstTry: boolean;
+  /** A clue (or the shown answer after a miss) helped. */
+  clued: boolean;
+}
 
 export interface DrillBoardProps {
   fen: string;
@@ -25,16 +41,23 @@ export interface DrillBoardProps {
   /** The lesson node the drill belongs to (plan moves count); omit for missed positions. */
   node?: OpeningNode;
   locked?: boolean;
+  /**
+   * An old wrong move here. After a first-try, no-clue solve it is drawn as a faded
+   * crimson arrow beside the kid's green one ("you used to miss this").
+   */
+  ghost?: [Square, Square];
   onBusy?: (busy: boolean) => void;
-  onDone: (good: boolean) => void;
+  onDone: (good: boolean, info: DrillDoneInfo) => void;
 }
 
-export function DrillBoard({ fen: startFen, kidColor, node, locked, onBusy, onDone }: DrillBoardProps) {
+export function DrillBoard({ fen: startFen, kidColor, node, locked, ghost, onBusy, onDone }: DrillBoardProps) {
   const [fen, setFen] = useState(startFen);
   const [phase, setPhase] = useState<Phase>("play");
   const [shapes, setShapes] = useState<DrawableShape[]>([]);
   const [lastMove, setLastMove] = useState<[Square, Square] | undefined>();
   const [best, setBest] = useState<[Square, Square] | null>(null);
+  const level = LEVELS[useActiveProfile().level];
+  const [clueMs] = useState(clueMsFromUrl);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -43,6 +66,25 @@ export function DrillBoard({ fen: startFen, kidColor, node, locked, onBusy, onDo
     };
   }, []);
   useEffect(() => onBusy?.(phase === "grading" || phase === "explain"), [phase, onBusy]);
+  // Start the coach's search now: grading and clues both reuse it.
+  useEffect(() => {
+    void coachAnalysis(getEngine(), startFen, COACH);
+  }, [startFen]);
+
+  const turn = fen.split(" ")[1] === "b" ? "b" : "w";
+  const canMove = !locked && (phase === "play" || phase === "show") && turn === kidColor;
+  const clue = useClueLadder({
+    posKey: startFen,
+    active: canMove && phase === "play" && fen === startFen,
+    idleMs: clueMs ?? level.clueIdleMs,
+    stepMs: clueMs ?? level.clueStepMs,
+    find: async () => {
+      const uci = clueMove(startFen, await coachAnalysis(getEngine(), startFen, COACH), node?.isThemeMove);
+      return uci ? moveClue(uci) : null;
+    },
+    line: clueLine,
+    onFirstClue: () => recordStat("clues"),
+  });
 
   const dests = useMemo(() => {
     if (fen !== startFen) return new Map<Square, Square[]>();
@@ -50,10 +92,10 @@ export function DrillBoard({ fen: startFen, kidColor, node, locked, onBusy, onDo
     return legalDests(new Chess(fen));
   }, [fen, startFen, phase, best]);
 
-  const finish = async (good: boolean, wait: number) => {
+  const finish = async (good: boolean, info: DrillDoneInfo, wait: number) => {
     setPhase("finished");
     await pause(wait);
-    if (alive.current) onDone(good);
+    if (alive.current) onDone(good, info);
   };
 
   const onMove = async (from: Square, to: Square) => {
@@ -72,10 +114,11 @@ export function DrillBoard({ fen: startFen, kidColor, node, locked, onBusy, onDo
 
     if (phase === "show") {
       setShapes([{ orig: to, brush: "emerald" }]);
-      await finish(false, 900);
+      await finish(false, { firstTry: false, clued: true }, 900);
       return;
     }
     if (phase !== "play") return;
+    const clued = clue.step > 0;
     setPhase("grading");
     const grade = await gradeMove(getEngine(), startFen, mv.lan, { stage: "recall", node }, COACH);
     if (!alive.current) return;
@@ -83,10 +126,19 @@ export function DrillBoard({ fen: startFen, kidColor, node, locked, onBusy, onDo
     const good = grade.aborted || grade.verdict === "great" || grade.verdict === "gift";
     if (good) {
       sfx.chime(3);
-      setShapes([{ orig: to, brush: "emerald" }]);
       setPhase("explain");
+      if (ghost && !clued) {
+        // "You used to miss this": the old mistake, faded, beside the new answer.
+        setShapes([
+          { orig: ghost[0], dest: ghost[1], brush: "ghost" },
+          { orig: from, dest: to, brush: "emerald" },
+        ]);
+        await finish(true, { firstTry: true, clued }, GHOST_MS);
+        return;
+      }
+      setShapes([{ orig: to, brush: "emerald" }]);
       await speak(REVIEW.right[rightIndex++ % REVIEW.right.length]);
-      await finish(true, 300);
+      await finish(true, { firstTry: true, clued }, 300);
       return;
     }
     sfx.retry();
@@ -100,7 +152,7 @@ export function DrillBoard({ fen: startFen, kidColor, node, locked, onBusy, onDo
     const b = grade.bestUci ? ([grade.bestUci.slice(0, 2), grade.bestUci.slice(2, 4)] as [Square, Square]) : null;
     if (!b) {
       setShapes([]);
-      await finish(false, 300);
+      await finish(false, { firstTry: false, clued }, 300);
       return;
     }
     setBest(b);
@@ -109,19 +161,22 @@ export function DrillBoard({ fen: startFen, kidColor, node, locked, onBusy, onDo
     void speak(REVIEW.show);
   };
 
-  const turn = fen.split(" ")[1] === "b" ? "b" : "w";
-  const canMove = !locked && (phase === "play" || phase === "show") && turn === kidColor;
+  const step = phase === "show" ? 2 : fen === startFen && phase === "play" ? clue.step : 0;
+  const boardShapes = useMemo(() => (phase === "play" && fen === startFen && clue.shapes.length ? [...shapes, ...clue.shapes] : shapes), [phase, fen, startFen, shapes, clue.shapes]);
   return (
-    <ChessgroundBoard
-      fen={fen}
-      orientation={kidColor}
-      turnColor={turn}
-      movableColor={canMove ? kidColor : null}
-      dests={dests}
-      lastMove={lastMove}
-      check={new Chess(fen).inCheck()}
-      shapes={shapes}
-      onMove={(from, to) => void onMove(from, to)}
-    />
+    <div className="contents" data-clue={step}>
+      <ChessgroundBoard
+        fen={fen}
+        orientation={kidColor}
+        turnColor={turn}
+        movableColor={canMove ? kidColor : null}
+        dests={dests}
+        lastMove={lastMove}
+        check={new Chess(fen).inCheck()}
+        shapes={boardShapes}
+        onMove={(from, to) => void onMove(from, to)}
+      />
+      <ShellClueButton step={step} ready={canMove && phase === "play" && fen === startFen} onTap={clue.tap} />
+    </div>
   );
 }

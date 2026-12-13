@@ -15,9 +15,10 @@ import type { EngineLike } from "../engine/uci.ts";
 import { legalDests, sanList, START_FEN } from "../chess/position.ts";
 import type { DrawableShape, OpeningNode, OpeningPlugin, Persona, VoiceLine } from "../plugins/types.ts";
 import type { MissedPosition, MissKind } from "../store/useProfileStore.ts";
-import { speak, stopSpeaking } from "../audio/VoiceCoach.ts";
+import { isSpeaking, onSpeakingChange, speak, stopSpeaking } from "../audio/VoiceCoach.ts";
 import { sfx } from "../audio/SoundEngine.ts";
 import { LEVELS, type Level } from "./levels.ts";
+import { clueLine, clueMove, clueShapes, moveClue, NO_SHAPES, threatClue, wrongStep, type Clue, type ClueStep } from "./clues.ts";
 
 /** Which coach pose to show beside the voice. */
 export type CoachMood = "happy" | "cheer" | "think" | "oops";
@@ -67,8 +68,16 @@ export interface LessonState {
   levelChange: "up" | "down" | null;
   /** The coach's reaction to the last graded move. */
   mood: CoachMood;
-  /** Clues shown in this stage (a boss game with none is a "solo" win). */
+  /** Clues shown in this stage (a boss game with none is a "solo" win): one per position. */
   cluesUsed: number;
+  /** The clue ladder at the kid's current position: 0 none, 1 the piece glows, 2 the move. */
+  clue: ClueStep;
+  /** Drawn on top of `shapes` while a clue is up. */
+  clueShapes: DrawableShape[];
+  /** Boss games without auto clues: the kid has waited a while, so the clue button pulses. */
+  cluePulse: boolean;
+  /** The kid is to move and may ask for a clue. */
+  clueReady: boolean;
   /** The real-board walkthrough: next step and how many kid moves it has. */
   realBoard: { step: number; total: number; done: boolean } | null;
 }
@@ -88,8 +97,26 @@ export interface LessonDeps {
   onStat?: (kind: "free" | "mates" | "realBoard") => void;
   /** The next belt wants a no-clue boss win: the coach says so before boss games. */
   soloChallenge?: () => boolean;
+  /** A position got its first clue (the parent sees the count). */
+  onClue?: () => void;
+  /** Test-only: both clue timers, in ms (instead of the level's). */
+  clueMs?: number | null;
+  /** Is the coach talking? Clue timers wait while it is. Defaults to the voice coach. */
+  speaking?: { now: () => boolean; subscribe: (l: () => void) => () => void };
   rng?: () => number;
 }
+
+/** The clue ladder at one position (`key` = FEN + whether a Threat Check is up). */
+interface Ladder {
+  key: string;
+  step: ClueStep;
+  wrong: number;
+  clue: Clue | null;
+  shapes: DrawableShape[];
+  pulse: boolean;
+  asking: boolean;
+}
+const ladder = (key = ""): Ladder => ({ key, step: 0, wrong: 0, clue: null, shapes: NO_SHAPES, pulse: false, asking: false });
 
 /** Combo multiplier from a streak of great moves: 1×, 1×, 2×, 3×, 5×. */
 export const multiplier = (streak: number) => [1, 1, 2, 3, 5][Math.min(streak, 4)];
@@ -118,6 +145,11 @@ export class LessonController {
   /** The move waiting on a take-back decision. */
   private pending: { grade: Grade; prevLast?: [Square, Square]; said: Promise<void> } | null = null;
   private realMoves: string[] = [];
+  private ladder: Ladder = ladder();
+  private clueTimer: ReturnType<typeof setTimeout> | null = null;
+  private timerKey = "";
+  private cluedFens = new Set<string>();
+  private unwatch: (() => void) | null = null;
   private readonly kid: Color;
   private readonly plugin: OpeningPlugin;
   private readonly node: OpeningNode;
@@ -146,6 +178,10 @@ export class LessonController {
       blunders: 0,
       mood: "happy",
       cluesUsed: 0,
+      clue: 0,
+      clueShapes: NO_SHAPES,
+      cluePulse: false,
+      clueReady: false,
       meterCp: 0,
       threat: null,
       hunt: null,
@@ -170,6 +206,7 @@ export class LessonController {
   getSnapshot = () => this.state;
   private set(patch: Partial<LessonState>) {
     this.state = { ...this.state, ...patch };
+    this.refreshClue();
     this.listeners.forEach((l) => l());
   }
   private syncBoard(extra: Partial<LessonState> = {}) {
@@ -189,6 +226,9 @@ export class LessonController {
 
   dispose() {
     this.run++;
+    this.clearClueTimer();
+    this.unwatch?.();
+    this.unwatch = null;
     stopSpeaking();
     this.deps.engine.abortAnalysis();
   }
@@ -196,6 +236,7 @@ export class LessonController {
   // --- Stage 1: Blueprint ---
   async startBlueprint() {
     const run = ++this.run;
+    this.watchSpeaking();
     this.game = new Chess(this.node.startingFen);
     this.set({ phase: "blueprint", blueprintDone: false, busy: true, shapes: [], lastMove: undefined });
     this.syncBoard();
@@ -230,6 +271,9 @@ export class LessonController {
     this.lastOpp = undefined;
     this.pending = null;
     this.touchSaid = false;
+    this.ladder = ladder();
+    this.cluedFens.clear();
+    this.watchSpeaking();
     const level = this.deps.level();
     const personas = this.node.bossPersonas;
     const persona: Persona = phase === "boss" ? personas[Math.floor(this.rng() * personas.length)] : "club-starter";
@@ -399,6 +443,7 @@ export class LessonController {
     if (run !== this.run) return;
     for (let i = 0; i < undos; i++) this.game.undo();
     this.syncBoard({ lastMove: prevLast, shapes: [...g.afterShapes, ...this.hints()], busy: false });
+    this.wrongTry();
   }
 
   /** Boss/free: the kid takes the last move back. */
@@ -533,6 +578,7 @@ export class LessonController {
     if (t.tries === 0) this.deps.onMissed({ fen: this.game.fen(), kidColor: this.kid, kind: "threat", playedSan: "", bestSan: null, nodeId: this.node.id });
     const arrows: DrawableShape[] = t.dangers.flatMap((d) => d.attackers.map((a) => ({ orig: a, dest: d.square, brush: "crimson" as const })));
     this.set({ threat: { ...t, tries: t.tries + 1 }, shapes: arrows });
+    this.wrongTry();
   }
 
   private computeStars(): StarResult {
@@ -569,6 +615,7 @@ export class LessonController {
   async keepPlaying() {
     if (this.state.phase !== "boss-result") return;
     const run = ++this.run;
+    this.watchSpeaking();
     this.set({ phase: "free", shapes: [], busy: true, touchMove: false });
     await speak(CORE.keepPlaying);
     if (run !== this.run) return;
@@ -648,6 +695,139 @@ export class LessonController {
     sfx.move();
     this.syncBoard({ lastMove: [mv.from, mv.to], shapes: [], busy: true, realBoard: { ...rb, step: rb.step + 1 } });
     await this.realBoardAdvance(run);
+  }
+
+  // --- Clues when stuck ---
+
+  private watchSpeaking() {
+    if (this.unwatch) return;
+    const sp = this.deps.speaking ?? { now: isSpeaking, subscribe: onSpeakingChange };
+    this.unwatch = sp.subscribe(() => this.set({}));
+  }
+  private speakingNow() {
+    return (this.deps.speaking?.now ?? isSpeaking)();
+  }
+  private get idleMs() {
+    return this.deps.clueMs ?? this.cfg.clueIdleMs;
+  }
+  private get stepMs() {
+    return this.deps.clueMs ?? this.cfg.clueStepMs;
+  }
+
+  /** The position the kid has to solve right now, or null (not their turn, busy, an offer up…). */
+  private clueKey(): string | null {
+    const s = this.state;
+    if (!this.stage || s.busy || s.offer || this.game.turn() !== this.kid) return null;
+    return `${this.game.fen()}|${s.threat ? "threat" : "move"}`;
+  }
+
+  private clearClueTimer() {
+    if (this.clueTimer) clearTimeout(this.clueTimer);
+    this.clueTimer = null;
+    this.timerKey = "";
+  }
+
+  /**
+   * Keeps the ladder in step with the state (called from every set()): resets it when
+   * the position changes, hides it while the kid can't move, and (re)arms the idle
+   * timer, which never runs while the coach is talking. Patches state silently.
+   */
+  private refreshClue() {
+    const key = this.clueKey();
+    if (key && key !== this.ladder.key) this.ladder = ladder(key);
+    const L = this.ladder;
+    const on = !!key && key === L.key;
+    const clue: ClueStep = on ? L.step : 0;
+    const shapes = on ? L.shapes : NO_SHAPES;
+    const pulse = on && L.pulse;
+    const s = this.state;
+    if (s.clue !== clue || s.clueShapes !== shapes || s.cluePulse !== pulse || s.clueReady !== on) {
+      this.state = { ...s, clue, clueShapes: shapes, cluePulse: pulse, clueReady: on };
+    }
+
+    // The idle timer.
+    let next: { ms: number; fire: () => void } | null = null;
+    if (on && !L.asking && L.step < 2 && !this.speakingNow()) {
+      const p = this.state.phase;
+      const auto = p === "boss" || p === "free" ? this.cfg.bossAutoClue : true;
+      if (auto) next = { ms: L.step === 0 ? this.idleMs : this.stepMs, fire: () => void this.raiseClue((L.step + 1) as ClueStep) };
+      else if (L.step === 0 && !L.pulse)
+        next = {
+          ms: this.idleMs,
+          fire: () => {
+            L.pulse = true;
+            this.set({});
+          },
+        };
+    }
+    const tkey = next ? `${key}|${L.step}|${L.pulse}` : "";
+    if (tkey === this.timerKey) return;
+    this.clearClueTimer();
+    if (!next) return;
+    const run = this.run;
+    const fire = next.fire;
+    this.timerKey = tkey;
+    this.clueTimer = setTimeout(() => {
+      this.clueTimer = null;
+      this.timerKey = "";
+      if (run === this.run && this.ladder === L && this.clueKey() === L.key) fire();
+    }, next.ms);
+  }
+
+  /** What the clue points at, by priority: Threat Check, a hunt, then the plan / best move. */
+  private async findClue(): Promise<Clue | null> {
+    const s = this.state;
+    if (s.threat) return threatClue(s.threat.dangers);
+    if (s.hunt?.answers[0]) return moveClue(s.hunt.answers[0]);
+    const fen = this.game.fen();
+    // Usually already in the cache from prefetch(); otherwise the coach's usual search.
+    const a = await coachAnalysis(this.deps.engine, fen, COACH);
+    const uci = clueMove(fen, a, this.node.isThemeMove);
+    return uci ? moveClue(uci) : null;
+  }
+
+  /** Climb the ladder to `to` (if the kid is still at the same position). */
+  private async raiseClue(to: ClueStep) {
+    const L = this.ladder;
+    if (L.asking || L.step >= to || this.clueKey() !== L.key) return;
+    const run = this.run;
+    L.asking = true;
+    this.set({});
+    const clue = L.clue ?? (await this.findClue());
+    L.asking = false;
+    if (run !== this.run || this.ladder !== L || this.clueKey() !== L.key || !clue) {
+      this.set({});
+      return;
+    }
+    L.clue = clue;
+    L.step = to;
+    L.pulse = false;
+    L.shapes = clueShapes(clue, to);
+    const fen = this.game.fen();
+    let cluesUsed = this.state.cluesUsed;
+    if (!this.cluedFens.has(fen)) {
+      this.cluedFens.add(fen);
+      cluesUsed += 1;
+      this.deps.onClue?.();
+    }
+    this.set({ cluesUsed });
+    void speak(clueLine(to === 1 ? 1 : 2));
+  }
+
+  /** Guided/recall: an undo or a wrong Threat Check tap at the same position. */
+  private wrongTry() {
+    const L = this.ladder;
+    if (this.clueKey() !== L.key) return;
+    L.wrong += 1;
+    const to = wrongStep(L.wrong, this.cfg.clueAfterWrong);
+    if (to > L.step) void this.raiseClue(to);
+  }
+
+  /** The lightbulb: one step per tap. */
+  askClue() {
+    const L = this.ladder;
+    if (L.step >= 2 || this.clueKey() !== L.key) return;
+    void this.raiseClue((L.step + 1) as ClueStep);
   }
 
   /** For the UI: which plugin this lesson belongs to. */

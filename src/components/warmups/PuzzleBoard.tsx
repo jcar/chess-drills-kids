@@ -1,6 +1,8 @@
 // One Free-Piece Hunt or Mate in One puzzle. A wrong move is shown, then rewound
-// ("show, then rewind"); the second miss makes the key piece glow, the third
-// draws the arrow and only that move is allowed. No reading: voice + board marks.
+// ("show, then rewind"). The clue ladder (SPEC §12, round 3): after the level's
+// number of misses, or a long wait, or a tap on the lightbulb, the key piece
+// glows; one more and the arrow is drawn and only that move is allowed. A solve
+// with a clue isn't "first try". No reading: voice + board marks.
 
 import { Chess, type Square } from "chess.js";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -10,7 +12,12 @@ import { sfx } from "../../audio/SoundEngine.ts";
 import type { DrawableShape, VoiceLine } from "../../plugins/types.ts";
 import { WARMUP } from "../../lines/warmups.ts";
 import { puzzlePosition, solves, type Puzzle } from "../../warmups/puzzles.ts";
+import { clueMsFromUrl, wrongStep, type Clue } from "../../game/clues.ts";
+import { LEVELS } from "../../game/levels.ts";
+import { recordStat, useActiveProfile } from "../../store/useProfileStore.ts";
 import { ChessgroundBoard } from "../board/ChessgroundBoard.tsx";
+import { ShellClueButton } from "../board/ClueButton.tsx";
+import { useClueLadder } from "../board/useClueLadder.ts";
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let rightIndex = 0;
@@ -43,7 +50,24 @@ export function PuzzleBoard({ puzzle, prompt, locked, onSolved }: PuzzleBoardPro
     };
   }, []);
 
-  const showAnswer = tries >= 3;
+  const level = LEVELS[useActiveProfile().level];
+  const [clueMs] = useState(clueMsFromUrl);
+  const canMove = !locked && !busy && !solved && fen === pos.fen;
+  const clue = useClueLadder({
+    posKey: pos.fen,
+    active: canMove,
+    idleMs: clueMs ?? level.clueIdleMs,
+    stepMs: clueMs ?? level.clueStepMs,
+    // Glow the piece that matters: the free piece, or the piece that can mate.
+    find: (): Clue => ({
+      piece: puzzle.kind === "free-piece" ? pos.answerTo : pos.answerFrom,
+      more: [{ orig: pos.answerFrom, dest: pos.answerTo, brush: "emerald" }],
+    }),
+    line: (step) => (step === 1 ? lines.hint : lines.show),
+    onFirstClue: () => recordStat("clues"),
+  });
+
+  const showAnswer = clue.step >= 2;
   const dests = useMemo(() => {
     if (fen !== pos.fen) return new Map<Square, Square[]>();
     if (showAnswer) return new Map<Square, Square[]>([[pos.answerFrom, [pos.answerTo]]]);
@@ -69,7 +93,7 @@ export function PuzzleBoard({ puzzle, prompt, locked, onSolved }: PuzzleBoardPro
       setShapes([{ orig: to, brush: "emerald" }]);
       await speak(lines.right[rightIndex++ % lines.right.length]);
       await pause(300);
-      if (alive.current) onSolved(tries === 0);
+      if (alive.current) onSolved(tries === 0 && clue.step === 0);
       return;
     }
     // Show, then rewind.
@@ -82,22 +106,17 @@ export function PuzzleBoard({ puzzle, prompt, locked, onSolved }: PuzzleBoardPro
     setLastMove(pos.lastMove);
     setTries(n);
     setBusy(false);
-    if (n === 1) {
-      void speak(lines.wrong);
-    } else if (n === 2) {
-      // Glow the piece that matters: the free piece, or the piece that can mate.
-      const glow = puzzle.kind === "free-piece" ? pos.answerTo : pos.answerFrom;
-      setShapes([{ orig: glow, brush: "gold" }]);
-      void speak(lines.hint);
-    } else {
-      setShapes([{ orig: pos.answerFrom, dest: pos.answerTo, brush: "emerald" }]);
-      void speak(lines.show);
-    }
+    setShapes([]);
+    const up = wrongStep(n, level.clueAfterWrong);
+    if (up > clue.step) clue.raise(up, true);
+    else void speak(lines.wrong);
   };
 
   const turn = fen.split(" ")[1] === "b" ? "b" : "w";
+  const boardShapes = useMemo(() => (fen === pos.fen && clue.shapes.length ? [...shapes, ...clue.shapes] : shapes), [fen, pos.fen, shapes, clue.shapes]);
   return (
-    <ChessgroundBoard
+    <div className="contents" data-clue={fen === pos.fen ? clue.step : 0}>
+      <ChessgroundBoard
       fen={fen}
       orientation={puzzle.toMove}
       turnColor={turn}
@@ -105,8 +124,10 @@ export function PuzzleBoard({ puzzle, prompt, locked, onSolved }: PuzzleBoardPro
       dests={dests}
       lastMove={lastMove}
       check={new Chess(fen).inCheck()}
-      shapes={shapes}
+      shapes={boardShapes}
       onMove={(from, to) => void onMove(from, to)}
     />
+      <ShellClueButton step={clue.step} ready={canMove && turn === puzzle.toMove} onTap={clue.tap} />
+    </div>
   );
 }
