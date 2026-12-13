@@ -97,3 +97,28 @@ describe("scheduling", () => {
     expect(dueToday({ [rated.id]: rated }, day(1))).toEqual([]);
   });
 });
+
+describe("comebacks (you used to miss this)", () => {
+  const old = (id: string, daysAgo: number, extra: Partial<MissedPosition> = {}): MissedPosition => ({ ...missed(id), at: day(-daysAgo).toISOString(), ...extra });
+
+  it("picks the oldest unbeaten miss at least a week old, with a move to replay", async () => {
+    const { comebackCandidate } = await import("../review.ts");
+    expect(comebackCandidate([old("a", 3)], NOW)).toBeNull();
+    expect(comebackCandidate([old("a", 8), old("b", 12)], NOW)?.id).toBe("b");
+    expect(comebackCandidate([old("b", 12, { beatenAt: NOW.toISOString() }), old("a", 8)], NOW)?.id).toBe("a");
+    expect(comebackCandidate([old("t", 20, { kind: "threat", playedSan: "" })], NOW)).toBeNull();
+  });
+
+  it("puts the comeback first in today's Shield Check, inside the daily cap", async () => {
+    const { withComeback } = await import("../review.ts");
+    const p = { ...withDone(newProfile("k1", "Test Kid A")), missed: [old("a", 9)] };
+    const cards = syncCards(p, [plugin], NOW);
+    const due = dueToday(cards, NOW);
+    const { cards: list, comeback } = withComeback(due, cards, p.missed, NOW);
+    expect(comeback?.id).toBe("a");
+    expect(list[0].id).toBe(missedCardId("a"));
+    expect(list.length).toBeLessThanOrEqual(DAILY_LIMIT);
+    expect(new Set(list.map((c) => c.id)).size).toBe(list.length);
+    expect(withComeback(due, cards, [old("a", 2)], NOW).comeback).toBeNull();
+  });
+});

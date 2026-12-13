@@ -7,7 +7,13 @@ import { PLUGINS } from "../../plugins/registry.ts";
 import type { OpeningPlugin } from "../../plugins/types.ts";
 import { speak } from "../../audio/VoiceCoach.ts";
 import { ProfileBar } from "../profile/ProfileBar.tsx";
-import { isNodeUnlocked, useActiveProfile, type Crown as CrownKind } from "../../store/useProfileStore.ts";
+import { clearBeltPending, isNodeUnlocked, useActiveProfile, type Crown as CrownKind } from "../../store/useProfileStore.ts";
+import { useState } from "react";
+import { nextBeltProgress } from "../../game/belts.ts";
+import { BOSS_NODE_IDS } from "../../plugins/registry.ts";
+import { BeltCeremony } from "../belts/BeltCeremony.tsx";
+import { BeltKnot } from "../belts/BeltKnot.tsx";
+import { BeltScreen } from "../belts/BeltScreen.tsx";
 import { TodayButton } from "../session/TodayButton.tsx";
 
 const FALLBACK_ICONS: Record<OpeningPlugin["fallbackIcon"], LucideIcon> = { castle: Castle, shield: Shield, swords: Swords, crown: Crown, star: Star };
@@ -30,10 +36,31 @@ const SIDE_LABEL: Record<OpeningPlugin["repertoireSlot"], string> = {
 
 export function WorldSelector({ onOpen }: { onOpen: (nodeId: string) => void }) {
   const profile = useActiveProfile();
+  const [beltOpen, setBeltOpen] = useState(false);
+  if (beltOpen) return <BeltScreen onExit={() => setBeltOpen(false)} />;
+  const next = nextBeltProgress(profile, BOSS_NODE_IDS);
+  const doneGoals = next ? next.goals.filter((g) => g.done).length : 0;
   return (
     <div className="h-app overflow-y-auto">
-      <header className="flex items-center justify-between px-5 pt-4">
-        <div className="text-2xl font-black tracking-tight">Opening Quest</div>
+      {profile.beltPending && <BeltCeremony belt={profile.beltPending} onDone={() => clearBeltPending(profile.id)} />}
+      <header className="flex items-center justify-between gap-2 px-5 pt-4">
+        <div className="hidden text-2xl font-black tracking-tight lg:block">Opening Quest</div>
+        <button
+          className="flex min-h-[64px] shrink-0 items-center gap-2 rounded-2xl bg-slate-800/80 px-3 py-1 active:bg-slate-700"
+          onClick={() => setBeltOpen(true)}
+          aria-label={`${profile.belt} belt`}
+          data-testid="belt-chip"
+        >
+          <BeltKnot belt={profile.belt} size={48} />
+          {next && (
+            <div className="flex gap-1" aria-hidden>
+              {next.goals.map((g) => (
+                <div key={g.kind} className={`h-3 w-3 rounded-full ${g.done ? "bg-emerald-400" : "bg-slate-600"}`} />
+              ))}
+            </div>
+          )}
+          <span className="sr-only">{doneGoals} goals done</span>
+        </button>
         <ProfileBar />
         <TodayButton />
         <div className="flex items-center gap-2 rounded-full bg-slate-800 px-4 py-2 text-lg font-extrabold" aria-label="experience points">

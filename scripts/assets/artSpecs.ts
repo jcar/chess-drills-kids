@@ -51,3 +51,19 @@ export const COACH_POSES: ArtSpec[] = [
   { id: "coach.oops", prompt: "The robot from the reference sheet with a gentle surprised oops face, one hand on its helmet, kind and not scary. Full body." },
 ];
 export const COACH_POSE_REFS = ["scripts/assets/refs/coach-sheet.jpg"];
+
+/** Knight-Bot wearing each belt (belt screen and ceremony). Same reference sheet as the poses. */
+const BELT_COLORS: [string, string][] = [
+  ["white", "plain white"],
+  ["yellow", "bright yellow"],
+  ["orange", "bright orange"],
+  ["green", "bright green"],
+  ["blue", "bright royal blue"],
+  ["purple", "bright purple"],
+  ["brown", "rich chocolate brown"],
+  ["black", "glossy black with a thin gold stripe at one end"],
+];
+export const COACH_BELTS: ArtSpec[] = BELT_COLORS.map(([id, color]) => ({
+  id: `coach.belt-${id}`,
+  prompt: `The robot from the reference sheet standing proud and happy, fists on its hips, wearing a ${color} martial-arts belt tied around its middle with a big knot and two hanging ends. The belt colour must be clearly ${color}. Exactly like the sheet: NO legs, its body rests on the round chess-piece base. Full body, front three-quarter view.`,
+}));

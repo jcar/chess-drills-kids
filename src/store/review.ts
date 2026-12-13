@@ -9,7 +9,7 @@
 import { createEmptyCard, fsrs, Rating, type Card } from "ts-fsrs";
 import { after } from "../chess/position.ts";
 import type { OpeningPlugin } from "../plugins/types.ts";
-import { updateProfile, type Profile, type ReviewCard } from "./useProfileStore.ts";
+import { updateProfile, type MissedPosition, type Profile, type ReviewCard } from "./useProfileStore.ts";
 
 export const DAILY_LIMIT = 5;
 
@@ -121,4 +121,30 @@ export function refreshCards(profileId: string, plugins: OpeningPlugin[], now = 
 export function saveReview(profileId: string, card: ReviewCard, good: boolean, now = new Date()) {
   const rated = rateCard(card, good, now);
   updateProfile(profileId, (p) => ({ ...p, cards: { ...p.cards, [rated.id]: rated } }));
+}
+
+/** An old mistake comes back only after this many days, so beating it shows real growth. */
+export const COMEBACK_MIN_DAYS = 7;
+
+/**
+ * "You used to miss this": the oldest missed position at least COMEBACK_MIN_DAYS old,
+ * not yet beaten, with a real move to replay (Threat Check misses have none).
+ * Returns the missed id, or null.
+ */
+export function comebackCandidate(missed: MissedPosition[], now: Date, minDays = COMEBACK_MIN_DAYS): MissedPosition | null {
+  const cutoff = now.getTime() - minDays * 86_400_000;
+  return missed.filter((m) => !m.beatenAt && m.playedSan && m.at && new Date(m.at).getTime() <= cutoff).sort((a, b) => a.at.localeCompare(b.at))[0] ?? null;
+}
+
+/**
+ * Today's Shield Check with at most one comeback first: the comeback's own card if
+ * it is already due, else that card added in front (still within the daily cap).
+ */
+export function withComeback(due: ReviewCard[], cards: Record<string, ReviewCard>, missed: MissedPosition[], now: Date, limit = DAILY_LIMIT): { cards: ReviewCard[]; comeback: MissedPosition | null } {
+  const m = comebackCandidate(missed, now);
+  const card = m ? cards[missedCardId(m.id)] : undefined;
+  if (!m || !card || reviewedToday({ [card.id]: card }, now) > 0) return { cards: due, comeback: null };
+  if (reviewedToday(cards, now) >= limit) return { cards: due, comeback: null };
+  const rest = due.filter((c) => c.id !== card.id);
+  return { cards: [card, ...rest].slice(0, Math.max(1, limit - reviewedToday(cards, now))), comeback: m };
 }

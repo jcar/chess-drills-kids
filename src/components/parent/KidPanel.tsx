@@ -3,7 +3,9 @@
 import { Crown, Star, Timer, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { LEVELS } from "../../game/levels.ts";
-import { PLUGINS } from "../../plugins/registry.ts";
+import { BOSS_NODE_IDS, PLUGINS } from "../../plugins/registry.ts";
+import { nextBeltProgress, type GoalKind } from "../../game/belts.ts";
+import { BeltKnot } from "../belts/BeltKnot.tsx";
 import {
   CREST_IDS,
   MAX_NAME_LENGTH,
@@ -38,6 +40,7 @@ export function KidPanel({
   const [draft, setDraft] = useState(profile.name);
   const dirty = draft.trim() !== profile.name;
   const nodesDone = Object.values(profile.nodes).filter((n) => n.completed).length;
+  const next = nextBeltProgress(profile, BOSS_NODE_IDS);
 
   return (
     <div className="flex flex-col gap-5">
@@ -133,6 +136,44 @@ export function KidPanel({
         </div>
       </Section>
 
+      <Section title="Belt and skills" testId="kid-belt">
+        <div className="flex flex-wrap items-center gap-4">
+          <BeltKnot belt={profile.belt} size={64} />
+          <div className="text-lg">
+            <b className="capitalize">{profile.belt} belt</b>
+            {profile.beltHistory.at(-1) && <span className="text-slate-400"> since {shortDate(profile.beltHistory.at(-1)!.at)}</span>}
+          </div>
+        </div>
+        {next ? (
+          <p className="mt-3 text-sm text-slate-300">
+            Next, <b className="capitalize">{next.belt.id}</b>:{" "}
+            {next.goals.map((g, i) => (
+              <span key={g.kind} className={g.done ? "text-emerald-300" : ""}>
+                {i ? "; " : ""}
+                {GOAL_LABEL[g.kind]} {g.have}/{g.n}
+                {g.done ? " ✓" : ""}
+              </span>
+            ))}
+            .
+          </p>
+        ) : (
+          <p className="mt-3 text-sm text-slate-300">Every belt earned.</p>
+        )}
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label="Pieces in danger spotted" value={profile.stats.threats} />
+          <Stat label="Free pieces found" value={profile.stats.free} />
+          <Stat label="Checkmates found" value={profile.stats.mates} />
+          <Stat label="Old mistakes beaten" value={profile.stats.comebacks} />
+          <Stat label="Clean boss games" value={profile.stats.cleanBoss} />
+          <Stat label="No-clue boss games" value={profile.stats.soloBoss} />
+          <Stat label="Real-board setups" value={profile.stats.realBoard} />
+          <Stat label="Clues used" value={profile.stats.clues} />
+        </div>
+        <p className="mt-3 text-sm text-slate-400">
+          Belts come only from skills the app saw. Clues never cost anything; from blue belt on, some goals ask for a boss game with no clues.
+        </p>
+      </Section>
+
       <Section title="Progress" testId="kid-progress">
         <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat label="XP" value={profile.xp} />
@@ -183,6 +224,20 @@ export function KidPanel({
     </div>
   );
 }
+
+const GOAL_LABEL: Record<GoalKind, string> = {
+  lessons: "lessons done",
+  threats: "dangers spotted",
+  free: "free pieces found",
+  mates: "checkmates found",
+  cleanBoss: "boss games (2+ stars) with no big mistake",
+  soloBoss: "boss games (2+ stars) with no clues",
+  realBoard: "real-board setups",
+  comebacks: "old mistakes beaten",
+  bossCrowns: "world bosses with silver",
+  goldCrowns: "world bosses with gold",
+  playDays: "days played",
+};
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (

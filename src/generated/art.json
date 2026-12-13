@@ -118,5 +118,69 @@
       160,
       320
     ]
+  },
+  "coach.belt-white": {
+    "w": 525,
+    "h": 937,
+    "widths": [
+      160,
+      320
+    ]
+  },
+  "coach.belt-yellow": {
+    "w": 553,
+    "h": 953,
+    "widths": [
+      160,
+      320
+    ]
+  },
+  "coach.belt-orange": {
+    "w": 500,
+    "h": 874,
+    "widths": [
+      160,
+      320
+    ]
+  },
+  "coach.belt-green": {
+    "w": 524,
+    "h": 944,
+    "widths": [
+      160,
+      320
+    ]
+  },
+  "coach.belt-blue": {
+    "w": 535,
+    "h": 919,
+    "widths": [
+      160,
+      320
+    ]
+  },
+  "coach.belt-purple": {
+    "w": 478,
+    "h": 880,
+    "widths": [
+      160,
+      320
+    ]
+  },
+  "coach.belt-brown": {
+    "w": 534,
+    "h": 968,
+    "widths": [
+      160,
+      320
+    ]
+  },
+  "coach.belt-black": {
+    "w": 515,
+    "h": 940,
+    "widths": [
+      160,
+      320
+    ]
   }
 }
