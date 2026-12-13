@@ -1,0 +1,8 @@
+// Every voice line outside the opening plugins. The voice build (scripts/assets)
+// and `npm run validate` read this list, so a feature folder with its own lines
+// (warm-ups, parent prompts…) adds its array here.
+import type { VoiceLine } from "../plugins/types.ts";
+import { ALL_THREAT_LINES } from "../engine/ThreatTranslator.ts";
+import { CORE_LINES } from "./core.ts";
+
+export const APP_LINES: VoiceLine[] = [...CORE_LINES, ...ALL_THREAT_LINES];

@@ -7,8 +7,7 @@
 //   art/…     plugin badges and emblems (scanned from src/plugins/openings/*/assets.ts)
 //             plus core app art (Milestone 5)
 
-import { CORE_LINES } from "../../src/lines/core.ts";
-import { ALL_THREAT_LINES } from "../../src/engine/ThreatTranslator.ts";
+import { APP_LINES } from "../../src/lines/registry.ts";
 import { pluginLines } from "../../src/plugins/validate.ts";
 import type { VoiceLine } from "../../src/plugins/types.ts";
 import { spokenText, voiceKey } from "../../src/audio/voiceKey.ts";
@@ -44,7 +43,7 @@ export type Asset =
 /** Every line the app can say, deduplicated by spoken text. */
 export async function allLines(): Promise<VoiceLine[]> {
   const plugins = await loadPlugins();
-  const lines = [...CORE_LINES, ...ALL_THREAT_LINES, ...plugins.flatMap(pluginLines)];
+  const lines = [...APP_LINES, ...plugins.flatMap(pluginLines)];
   const seen = new Set<string>();
   return lines.filter((l) => {
     const key = voiceKey(l.voiceText);

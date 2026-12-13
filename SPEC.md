@@ -264,3 +264,26 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
 - 2026-12-13: Threat Check fades out per kid; off in boss spars.
 - 2026-12-13: New mascot; GitHub Pages; Gemini budget $30.
 - 2026-12-13: Parent area: missed positions, tournament warm-up, unlock override, backup.
+- 2026-12-13: Coach voice: Gemini "Leda".
+- 2026-12-13 (round 2, after a coach review backed by engine experiments):
+  - **Blunder = material, not centipawns.** Undo only when the refutation wins ≥ 2 pawns of
+    material within a few moves, allows mate, or loses ≥ 300 cp. Smaller slips get a calm
+    "there was a stronger move" with no undo.
+  - **New coach moments:** recapture ("They took your bishop! Take it back!"), free piece
+    (pre-move "Something's free! Find it!" + missed-gift undo), mate in one (pre-move prompt
+    + missed-mate undo), checkmate celebration.
+  - **Praise names the idea** (`OpeningNode.praise`, castling, recapture, free piece). Routine
+    good moves get a chime; "That's the plan!" only for plan moves.
+  - **Show, then rewind:** a blunder plays the opponent's punishing reply, then rewinds; the
+    danger stays marked until the kid's next move.
+  - **Boss games:** 12 kid moves (`bossMoves`), or earlier once the plan is built after 8.
+    Star 2 counts if the plan was built at any point. Touch-move (Club level) and take-back
+    tokens (Starter 3, Club 1); no clock (their tournaments use touch-move, no clocks).
+  - **`scholastic` bot** (early queen, Scholar's Mate tries, hangs pieces); every persona
+    but `tournament-challenger` sometimes leaves a piece hanging.
+  - **Levels per kid:** Starter / Club, set by a parent, adapted from boss results
+    (`src/game/levels.ts`).
+  - **Daily session:** warm-up (Pawn Game, Hungry Horse, Free-Piece Hunt, Mate in One) →
+    Shield Check review → lesson, about 10 minutes. Printable picture recipe cards and a
+    "set it up on your real board" step.
+  - Scope of this round: London 1.2–1.5 and the whole Caro-Kann world, profiles and the parent area.

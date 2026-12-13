@@ -35,7 +35,11 @@ export interface MilestoneCheckResult {
   celebrationShapes?: DrawableShape[];
 }
 
-export type Persona = "club-starter" | "queen-rusher" | "pawn-grabber" | "tournament-challenger";
+/**
+ * Bot styles (engine/KidBotAdapter.ts). "scholastic" plays like a real K–1 tournament
+ * opponent: early queen raids, Scholar's Mate tries, and pieces left hanging.
+ */
+export type Persona = "club-starter" | "queen-rusher" | "pawn-grabber" | "scholastic" | "tournament-challenger";
 
 /** Nudges the bot toward the branches a node is about, in the opening only. */
 export interface BranchBias {
@@ -75,8 +79,20 @@ export interface OpeningNode {
   isThemeMove?: (before: Chess, after: Chess, moveSan: string) => boolean;
   /** Plan-breaking habits the engine barely notices (e.g. e3 before Bf4). */
   detectHabitTrap?: (before: Chess, after: Chess, moveSan: string) => HabitTrapMatch | null;
-  /** The Star 2 goal, checked at move 8 of a boss game. */
+  /** The Star 2 goal. Checked after every kid move of a boss game; reaching it once counts. */
   evaluateStructure: (chess: Chess, moveHistorySan: string[]) => MilestoneCheckResult;
+  /**
+   * Specific praise for a move that does this node's job ("Bishop out first!").
+   * Return null for routine moves: they get a chime, not a voice line.
+   */
+  praise?: (before: Chess, after: Chess, moveSan: string) => VoiceLine | null;
+  /** Kid moves in a boss game (default 12). The boss also ends once the plan is built and the kid has made 8 moves. */
+  bossMoves?: number;
+  /**
+   * Review positions for the daily Shield Check: move lists from `startingFen` that end
+   * with the kid to move. The kid must find a sound plan move (engine + isThemeMove).
+   */
+  reviewDrills?: string[];
   /** Gentle hint arrows in the Guided stage. */
   guidedHintShapes?: (chess: Chess) => DrawableShape[];
   bossPersonas: Persona[];
@@ -112,6 +128,11 @@ export interface OpeningPlugin {
   introVoice: VoiceLine;
   /** Baked Lichess sub-1200 move frequencies, public/data/explorer/<id>.json. */
   explorer?: string;
+  /**
+   * The world's dream setup as a move list from the start (both sides' moves). Drawn on
+   * the printable recipe card and shown for "Now set it up on your real board!".
+   */
+  recipe?: string;
   assets: PluginAssets;
   nodes: OpeningNode[];
 }

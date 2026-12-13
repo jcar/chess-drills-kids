@@ -7,8 +7,7 @@
 // Usage: npm run validate   (add --no-voice to skip check 4 before recording)
 
 import { Chess } from "chess.js";
-import { CORE_LINES } from "../src/lines/core.ts";
-import { ALL_THREAT_LINES } from "../src/engine/ThreatTranslator.ts";
+import { APP_LINES } from "../src/lines/registry.ts";
 import { pluginLines, validatePlugin } from "../src/plugins/validate.ts";
 import { sanList } from "../src/chess/position.ts";
 import { voiceKey } from "../src/audio/voiceKey.ts";
@@ -74,7 +73,7 @@ console.log(`Engine-checked ${checked} kid moves at depth ${DEPTH}.`);
 
 if (!process.argv.includes("--no-voice")) {
   const have = new Set(recorded as string[]);
-  const lines = [...CORE_LINES, ...ALL_THREAT_LINES, ...plugins.flatMap(pluginLines)];
+  const lines = [...APP_LINES, ...plugins.flatMap(pluginLines)];
   const missing = lines.filter((l) => !have.has(voiceKey(l.voiceText)));
   if (missing.length) problems.push(`${missing.length} lines have no recorded clip (npm run assets -- --only=line/ && npm run assets:build), e.g. ${missing[0].voiceId}`);
 }
