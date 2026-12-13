@@ -4,10 +4,11 @@
 
 import confetti from "canvas-confetti";
 import { ArrowRight, Hourglass, Star, Volume2, X, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { replayLast, useSpeaking } from "../../audio/VoiceCoach.ts";
 import { sfx } from "../../audio/SoundEngine.ts";
 import type { Clock } from "./useClock.ts";
+import { ClueSlot } from "../board/clueSlot.ts";
 
 const ACCENTS = {
   emerald: { bg: "bg-emerald-500", text: "text-emerald-300", bar: "bg-emerald-400" },
@@ -44,6 +45,7 @@ export function WarmupShell(props: WarmupShellProps) {
   const Icon = props.icon;
   const ScoreIcon = props.scoreIcon ?? Star;
   const celebrated = useRef(false);
+  const [clueSlot, setClueSlot] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!props.finished || celebrated.current) return;
     celebrated.current = true;
@@ -56,7 +58,7 @@ export function WarmupShell(props: WarmupShellProps) {
     <div className="h-app flex flex-col landscape:flex-row gap-3 p-3" data-testid={props.testId ?? "warmup"} data-finished={props.finished ? "1" : "0"} data-score={props.score} {...data}>
       <div className="board-stage relative flex-1">
         <div className="board-box relative">
-          {props.children}
+          <ClueSlot.Provider value={clueSlot}>{props.children}</ClueSlot.Provider>
           {props.finished && <div className="absolute inset-0 z-20 rounded-xl bg-slate-950/40" />}
         </div>
       </div>
@@ -67,6 +69,8 @@ export function WarmupShell(props: WarmupShellProps) {
             <X size={30} />
           </button>
           <div className="flex-1" />
+          {/* A board's clue button (see ShellClueButton) lands here. */}
+          <div ref={setClueSlot} className="contents" />
           <button className={`btn grid h-[60px] w-[60px] place-items-center ${speaking ? "bg-sky-500" : "bg-sky-700"}`} onClick={replayLast} aria-label="say it again">
             <Volume2 size={30} />
           </button>

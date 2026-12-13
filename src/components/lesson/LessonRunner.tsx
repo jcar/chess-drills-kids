@@ -2,7 +2,7 @@
 // reading: icons, the coach's voice, and arrows on the board.
 
 import confetti from "canvas-confetti";
-import { ArrowRight, Brain, Eye, Flame, Gift, Grid3x3, Hand, Hammer, Crown, Play, RotateCcw, Swords, Undo2, Volume1, Volume2, VolumeX, X, Star, TrendingUp } from "lucide-react";
+import { ArrowRight, Brain, Eye, Flame, Gift, Grid3x3, Hand, Hammer, Crown, Medal, Play, RotateCcw, Swords, Undo2, Volume1, Volume2, VolumeX, X, Star, TrendingUp } from "lucide-react";
 import type { Square } from "chess.js";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { OpeningNode, OpeningPlugin } from "../../plugins/types.ts";
@@ -18,6 +18,8 @@ import { ChessgroundBoard } from "../board/ChessgroundBoard.tsx";
 import { ArtImage } from "../ArtImage.tsx";
 import { AdvantageMeter } from "./AdvantageMeter.tsx";
 import { rngFromUrl } from "../../game/rng.ts";
+import { clueMsFromUrl } from "../../game/clues.ts";
+import { ClueButton } from "../board/ClueButton.tsx";
 
 const STAGES: { phase: Phase[]; icon: typeof Eye; label: string }[] = [
   { phase: ["blueprint"], icon: Eye, label: "Watch" },
@@ -56,6 +58,8 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
         },
         onStat: (kind) => recordStat(kind),
         soloChallenge: () => soloChallengeOn(activeProfile(), BOSS_NODE_IDS),
+        onClue: () => recordStat("clues"),
+        clueMs: clueMsFromUrl(),
         rng: rngFromUrl(),
       }),
     [plugin, node, explorer],
@@ -88,9 +92,11 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
   const stageIndex = STAGES.findIndex((st) => st.phase.includes(s.phase));
   const playing = ["guided", "recall", "boss", "free"].includes(s.phase);
   // Knight-Bot's pose: point at a prompt, "oops" at an undo offer, cheer good results, else the last move's mood.
-  const pose = s.threat || s.hunt || s.phase === "real-board" ? "point" : s.offer ? "oops" : s.phase === "boss-result" || s.phase === "game-over" ? (s.stars && s.stars.total >= 2) || s.outcome === "won" ? "cheer" : "happy" : s.mood;
+  const pose = s.threat || s.hunt || s.clue > 0 || s.phase === "real-board" ? "point" : s.offer ? "oops" : s.phase === "boss-result" || s.phase === "game-over" ? (s.stars && s.stars.total >= 2) || s.outcome === "won" ? "cheer" : "happy" : s.mood;
   const HuntIcon = s.hunt?.kind === "mate" ? Crown : s.hunt?.kind === "recapture" ? RotateCcw : Gift;
   const kid = ctl.kidColor;
+  const shapes = useMemo(() => (s.clueShapes.length ? [...s.shapes, ...s.clueShapes] : s.shapes), [s.shapes, s.clueShapes]);
+  const solo = s.cluesUsed === 0 && !!s.stars && s.stars.total >= 2;
   const accent = { emerald: "bg-emerald-500", amber: "bg-amber-500", sapphire: "bg-blue-500", crimson: "bg-rose-600" }[plugin.accentTheme];
 
   return (
@@ -107,7 +113,7 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
       data-touch={s.touchMove ? "1" : "0"}
     >
       {/* Board */}
-      <div className="board-stage flex-1">
+      <div className="board-stage flex-1" data-clue={s.clue}>
         <div className="board-box">
           <ChessgroundBoard
             fen={s.fen}
@@ -116,7 +122,7 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
             movableColor={playing && !s.busy && !s.offer ? kid : null}
             dests={dests}
             lastMove={s.lastMove}
-            shapes={s.shapes}
+            shapes={shapes}
             onMove={(from, to) => void ctl.kidMove(from, to)}
             onSquareTap={s.threat ? (sq) => ctl.tapSquare(sq) : undefined}
             onSelect={onSelect}
@@ -130,9 +136,12 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
           <button className="btn grid h-[60px] w-[60px] place-items-center bg-slate-700" onClick={onExit} aria-label="back to map">
             <X size={30} />
           </button>
-          <button className="flex flex-1 justify-center landscape:invisible" onClick={replayLast} aria-label="coach, say it again" data-mood={pose}>
+          {/* Landscape shows a bigger coach below; keep the row narrow enough for the clue button. */}
+          <div className="hidden flex-1 landscape:block" />
+          <button className="flex flex-1 justify-center landscape:hidden" onClick={replayLast} aria-label="coach, say it again" data-mood={pose}>
             <ArtImage name={`coach.${pose}`} size={84} className={`-my-3 drop-shadow-xl transition-transform duration-200 ${speaking ? "scale-110" : ""}`} fallback={<span />} />
           </button>
+          {playing && <ClueButton step={s.clue} ready={s.clueReady} pulse={s.cluePulse} onTap={() => ctl.askClue()} />}
           <button className={`btn grid h-[60px] w-[60px] place-items-center ${speaking ? "bg-sky-500" : "bg-sky-700"}`} onClick={replayLast} aria-label="say it again">
             <Volume2 size={30} />
           </button>
@@ -224,10 +233,18 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
 
           {s.phase === "boss-result" && s.stars && (
             <>
-              <div className="flex justify-center gap-2" aria-label={`${s.stars.total} stars`}>
-                {[s.stars.safe, s.stars.plan, s.stars.ready].map((on, i) => (
-                  <Star key={i} size={56} className={on ? "fill-amber-400 text-amber-400" : "text-slate-600"} />
-                ))}
+              <div className="flex items-center justify-center gap-2">
+                <div className="flex justify-center gap-2" aria-label={`${s.stars.total} stars`}>
+                  {[s.stars.safe, s.stars.plan, s.stars.ready].map((on, i) => (
+                    <Star key={i} size={56} className={on ? "fill-amber-400 text-amber-400" : "text-slate-600"} />
+                  ))}
+                </div>
+                {solo && (
+                  <div className="flex flex-col items-center rounded-2xl bg-violet-600 px-2 py-1 shadow-lg" data-testid="solo-badge" aria-label="solo, no clues">
+                    <Medal size={30} className="text-amber-300" />
+                    <span className="text-sm font-black">Solo!</span>
+                  </div>
+                )}
               </div>
               {s.levelChange === "up" && (
                 <div className="flex items-center justify-center gap-2 text-xl font-black text-emerald-300">

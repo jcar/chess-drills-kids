@@ -6,7 +6,8 @@ import type { Chess, Square } from "chess.js";
 
 export type PlayerColor = "w" | "b";
 
-export type Brush = "emerald" | "gold" | "crimson" | "sapphire";
+/** "ghost" is a faded crimson, for an old mistake shown next to the new answer. */
+export type Brush = "emerald" | "gold" | "crimson" | "sapphire" | "ghost";
 
 export interface DrawableShape {
   orig: Square;

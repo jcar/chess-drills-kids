@@ -10,7 +10,7 @@ import { findNode } from "../../plugins/registry.ts";
 import { saveReview } from "../../store/review.ts";
 import { addXp, type ReviewCard } from "../../store/useProfileStore.ts";
 import { WarmupShell } from "../warmups/WarmupShell.tsx";
-import { DrillBoard } from "./DrillBoard.tsx";
+import { DrillBoard, type DrillDoneInfo } from "./DrillBoard.tsx";
 
 export function ShieldCheck({ cards, profileId, onDone, onExit }: { cards: ReviewCard[]; profileId: string; onDone: (good: number) => void; onExit: () => void }) {
   const [index, setIndex] = useState(0);
@@ -28,7 +28,9 @@ export function ShieldCheck({ cards, profileId, onDone, onExit }: { cards: Revie
     if (finished) void speak(REVIEW.done);
   }, [finished]);
 
-  const done = (ok: boolean) => {
+  // A solve that needed a clue isn't Good yet: the card comes back sooner.
+  const done = (sound: boolean, info: DrillDoneInfo) => {
+    const ok = sound && !info.clued;
     saveReview(profileId, card, ok);
     addXp(ok ? 5 : 1);
     setResults((r) => [...r, ok]);

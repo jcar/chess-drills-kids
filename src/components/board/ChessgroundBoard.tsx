@@ -14,10 +14,10 @@ import type { Square } from "chess.js";
 import { useEffect, useRef } from "react";
 import type { DrawableShape, PlayerColor } from "../../plugins/types.ts";
 
-const BRUSH_COLORS = { emerald: "#10b981", gold: "#f59e0b", crimson: "#e11d48", sapphire: "#3b82f6" } as const;
+const BRUSH_COLORS = { emerald: "#10b981", gold: "#f59e0b", crimson: "#e11d48", sapphire: "#3b82f6", ghost: "#e11d48" } as const;
 
 const BRUSHES = Object.fromEntries(
-  Object.entries(BRUSH_COLORS).map(([name, color]) => [name, { key: name.slice(0, 2), color, opacity: 0.9, lineWidth: 12 }]),
+  Object.entries(BRUSH_COLORS).map(([name, color]) => [name, { key: name.slice(0, 2), color, opacity: name === "ghost" ? 0.35 : 0.9, lineWidth: 12 }]),
 );
 
 export interface ChessgroundBoardProps {

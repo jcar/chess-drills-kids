@@ -23,6 +23,14 @@ function setTalking(on: boolean) {
   talking = on;
   listeners.forEach((l) => l());
 }
+/** "Is the coach talking?" for non-React code (the clue timers wait for the coach). */
+export function isSpeaking(): boolean {
+  return talking;
+}
+export function onSpeakingChange(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
 export function useSpeaking(): boolean {
   return useSyncExternalStore(
     (l) => {

@@ -332,3 +332,10 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   lesson state. World badges and 8 kid crests replace the icon tiles, which stay as the fallback.
   The pipeline gained reference images (from ../chess-club).
 - 2026-12-13: 1.4 no longer teaches the …Qb4+ defence or Bxc7 against early queen raids; they moved to the new advanced lesson 1.6 (parent's decision: too hard for the youngest, teach later).
+- 2026-12-13 (round 3, clues when stuck): a two-step clue ladder wherever the kid has to find a move
+  (lessons, Shield Check, Tournament Warm-up, puzzles): the piece glows, then the move is drawn. It climbs
+  after `clueIdleMs` with no move (the timer waits while the coach talks), `clueStepMs` more, after
+  `clueAfterWrong` undos at one position (practice only), or one step per tap of the lightbulb. Boss games
+  at Club level don't auto-clue: the lightbulb pulses. Targets: the piece in danger (Threat Check), a hunt's
+  answer, else the best sound plan move, else the engine's best (`src/game/clues.ts`). One clue count per
+  position; a boss game with none and ≥ 2 stars shows a "Solo!" badge. A clued Shield Check solve isn't Good.
