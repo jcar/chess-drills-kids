@@ -14,7 +14,7 @@ function sample(): ProfilesState {
   a.missed = [{ id: "m1", fen: after("d4 d5 Bf4"), kidColor: "w", kind: "missed-gift", playedSan: "e3", bestSan: "Bxc7", nodeId: "some-world.lesson-1", at: "2026-12-02T10:00:00.000Z" }];
   a.cards = { c1: { id: "c1", source: "drill", fen: after("d4"), kidColor: "b", nodeId: "n", fsrs: { due: "2026-12-03T00:00:00.000Z" } } };
   a.unlockAll = true;
-  return { v: 2, activeId: "k2", profiles: [a, newProfile("k2", "Test Kid B", "starter", "turtle")] };
+  return { v: 3, activeId: "k2", profiles: [a, newProfile("k2", "Test Kid B", "starter", "turtle")] };
 }
 
 describe("backup", () => {
@@ -33,7 +33,7 @@ describe("backup", () => {
     const res = parseBackup({ v: 1, activeId: "p1", profiles: [{ id: "p1", name: "Test Kid A", xp: 40, nodes: {} }] });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.state.v).toBe(2);
+    expect(res.state.v).toBe(3);
     expect(res.state.profiles[0]).toMatchObject({ name: "Test Kid A", xp: 40, level: "starter", missed: [], cards: {}, unlockAll: false });
   });
 
@@ -44,7 +44,7 @@ describe("backup", () => {
     expect(parseBackup({ version: 1, levels: {} }).ok).toBe(false); // another app's progress file
     expect(parseBackup({ kind: "something-else", version: 1, data: sample() }).ok).toBe(false);
     expect(parseBackup({ kind: BACKUP_KIND, version: 99, data: sample() }).ok).toBe(false);
-    expect(parseBackup({ v: 3, profiles: sample().profiles }).ok).toBe(false);
+    expect(parseBackup({ v: 4, profiles: sample().profiles }).ok).toBe(false);
     expect(parseBackup({ v: 2, activeId: "x", profiles: [] }).ok).toBe(false);
   });
 
@@ -86,5 +86,24 @@ describe("backup", () => {
       recentBoss: [3],
       unlockAll: false,
     });
+  });
+});
+
+describe("backup: belts and stats (v3)", () => {
+  it("keeps stats, belt and beaten mistakes; fills them in for older backups", () => {
+    const s = sample();
+    s.profiles[0].stats = { ...s.profiles[0].stats, free: 7, comebacks: 2 };
+    s.profiles[0].belt = "yellow";
+    s.profiles[0].missed[0].beatenAt = "2026-12-10T10:00:00.000Z";
+    const res = parseBackup(JSON.parse(JSON.stringify(makeBackup(s, new Date("2026-12-13T09:00:00Z")))));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const a = res.state.profiles.find((p) => p.id === "k1")!;
+    expect(a.stats.free).toBe(7);
+    expect(a.belt).toBe("yellow");
+    expect(a.missed[0].beatenAt).toBe("2026-12-10T10:00:00.000Z");
+    const old = parseBackup({ v: 2, activeId: "k1", profiles: [{ id: "k1", name: "Test Kid A", days: ["2026-12-01", "2026-12-02"] }] });
+    expect(old.ok && old.state.profiles[0].stats.playDays).toBe(2);
+    expect(old.ok && old.state.profiles[0].belt).toBe("white");
   });
 });

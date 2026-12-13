@@ -25,3 +25,6 @@ export function findNode(nodeId: string): { plugin: OpeningPlugin; node: Opening
   }
   return undefined;
 }
+
+/** Every world's boss node (belts count crowns on these). */
+export const BOSS_NODE_IDS: string[] = PLUGINS.flatMap((p) => p.nodes.filter((n) => n.kind === "boss").map((n) => n.id));

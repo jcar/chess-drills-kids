@@ -6,7 +6,8 @@
 
 import { Chess } from "chess.js";
 import type { Level } from "../game/levels.ts";
-import { migrateProfiles, MAX_MISSED, type Crown, type MissedPosition, type NodeProgress, type Profile, type ProfilesState, type ReviewCard } from "./useProfileStore.ts";
+import { BELTS, type BeltId } from "../game/belts.ts";
+import { emptyStats, migrateProfiles, MAX_MISSED, type Crown, type MissedPosition, type NodeProgress, type Profile, type ProfileStats, type ProfilesState, type ReviewCard } from "./useProfileStore.ts";
 
 export const BACKUP_KIND = "opening-quest-profiles";
 export const BACKUP_VERSION = 1;
@@ -78,6 +79,7 @@ function cleanMissed(raw: unknown): MissedPosition[] {
       bestSan: str(m.bestSan),
       nodeId: str(m.nodeId) ?? "",
       at: str(m.at) ?? "",
+      ...(str(m.beatenAt) ? { beatenAt: str(m.beatenAt)! } : {}),
     }))
     .slice(-MAX_MISSED);
 }
@@ -112,12 +114,23 @@ function cleanProfile(p: Record<string, unknown>): Partial<Profile> {
   out.cards = cleanCards(p.cards);
   out.days = Array.isArray(p.days) ? p.days.filter((d): d is string => typeof d === "string" && DAY.test(d)).slice(-60) : [];
   out.unlockAll = p.unlockAll === true;
+  // Stats and belts (v3). Missing in older backups: migrateProfiles fills them in.
+  if (isObj(p.stats)) {
+    const st = emptyStats();
+    for (const k of Object.keys(st) as (keyof ProfileStats)[]) st[k] = Math.max(0, Math.round(num(p.stats[k])));
+    out.stats = st;
+  }
+  if (BELTS.some((b) => b.id === p.belt)) out.belt = p.belt as BeltId;
+  out.beltPending = BELTS.some((b) => b.id === p.beltPending) ? (p.beltPending as BeltId) : null;
+  out.beltHistory = Array.isArray(p.beltHistory)
+    ? p.beltHistory.filter((h): h is { id: BeltId; at: string } => isObj(h) && BELTS.some((b) => b.id === h.id) && typeof h.at === "string")
+    : [];
   return out;
 }
 
 /**
  * Accept a backup only if it looks like our profiles: either a BackupFile or a bare
- * ProfilesState (v1 or v2). Every profile needs a string id and name; ids must be unique.
+ * ProfilesState (v1–v3). Every profile needs a string id and name; ids must be unique.
  */
 export function parseBackup(raw: unknown): RestoreResult {
   if (!isObj(raw)) return { ok: false, error: "That file isn't an Opening Quest backup." };
@@ -128,7 +141,7 @@ export function parseBackup(raw: unknown): RestoreResult {
     body = raw.data;
   }
   if (!isObj(body) || !Array.isArray(body.profiles)) return { ok: false, error: "That file isn't an Opening Quest backup." };
-  if (typeof body.v === "number" && body.v > 2) return { ok: false, error: "That backup is from a newer version of the app. Update the app first." };
+  if (typeof body.v === "number" && body.v > 3) return { ok: false, error: "That backup is from a newer version of the app. Update the app first." };
   if (!body.profiles.length) return { ok: false, error: "That backup has no profiles in it." };
   const profiles: Partial<Profile>[] = [];
   for (const p of body.profiles) {
@@ -138,7 +151,7 @@ export function parseBackup(raw: unknown): RestoreResult {
     profiles.push(cleanProfile(p));
   }
   if (new Set(profiles.map((p) => p.id)).size !== profiles.length) return { ok: false, error: "That backup lists the same profile twice." };
-  const state = migrateProfiles({ v: 2, activeId: body.activeId, profiles });
+  const state = migrateProfiles({ v: 3, activeId: body.activeId, profiles });
   return state ? { ok: true, state } : { ok: false, error: "That file isn't an Opening Quest backup." };
 }
 

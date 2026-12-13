@@ -4,6 +4,7 @@
 import type { VoiceLine } from "../plugins/types.ts";
 import { ALL_THREAT_LINES } from "../engine/ThreatTranslator.ts";
 import { CORE_LINES } from "./core.ts";
+import { PROGRESS_LINES } from "./progress.ts";
 import { WARMUP_LINES } from "./warmups.ts";
 
-export const APP_LINES: VoiceLine[] = [...CORE_LINES, ...ALL_THREAT_LINES, ...WARMUP_LINES];
+export const APP_LINES: VoiceLine[] = [...CORE_LINES, ...ALL_THREAT_LINES, ...WARMUP_LINES, ...PROGRESS_LINES];

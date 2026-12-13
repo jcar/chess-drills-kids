@@ -21,6 +21,14 @@ export interface LevelConfig {
   botTempScale: number;
   /** Added to every persona's chance of leaving a piece hanging. */
   botHangBonus: number;
+  /** Stuck help (SPEC §12, round 3): ms of no move before the first clue (the piece glows)… */
+  clueIdleMs: number;
+  /** …and ms more before the second (the whole move). */
+  clueStepMs: number;
+  /** Wrong tries at one position before a clue comes by itself. */
+  clueAfterWrong: number;
+  /** Boss games: clues come by themselves (else the clue button pulses and waits). */
+  bossAutoClue: boolean;
 }
 
 export const LEVELS: Record<Level, LevelConfig> = {
@@ -34,6 +42,10 @@ export const LEVELS: Record<Level, LevelConfig> = {
     touchMove: false,
     botTempScale: 1.4,
     botHangBonus: 0.08,
+    clueIdleMs: 15_000,
+    clueStepMs: 10_000,
+    clueAfterWrong: 2,
+    bossAutoClue: true,
   },
   club: {
     label: "Club",
@@ -45,6 +57,10 @@ export const LEVELS: Record<Level, LevelConfig> = {
     touchMove: true,
     botTempScale: 1,
     botHangBonus: 0,
+    clueIdleMs: 30_000,
+    clueStepMs: 15_000,
+    clueAfterWrong: 3,
+    bossAutoClue: false,
   },
 };
 

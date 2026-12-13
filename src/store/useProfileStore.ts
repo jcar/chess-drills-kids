@@ -3,6 +3,8 @@
 // saves. Never put a real kid's name in code, tests or fixtures.
 import type { OpeningPlugin } from "../plugins/types.ts";
 import { adaptLevel, type Level } from "../game/levels.ts";
+import { earnedBelt, type BeltId } from "../game/belts.ts";
+import { BOSS_NODE_IDS } from "../plugins/registry.ts";
 import { createLocalStore, useLocalStore } from "./localStore.ts";
 
 export type Crown = "none" | "bronze" | "silver" | "gold";
@@ -29,6 +31,8 @@ export interface MissedPosition {
   nodeId: string;
   /** ISO time. */
   at: string;
+  /** When the kid later solved it first try with no clue ("you used to miss this"). */
+  beatenAt?: string;
 }
 
 /**
@@ -43,6 +47,24 @@ export interface ReviewCard {
   nodeId: string;
   fsrs: Record<string, unknown>;
 }
+
+/** Counts of real skills shown (belts read these). Only ever go up. */
+export interface ProfileStats {
+  threats: number;
+  free: number;
+  mates: number;
+  cleanBoss: number;
+  soloBoss: number;
+  realBoard: number;
+  comebacks: number;
+  playDays: number;
+  /** Clues shown (for the parent; belts never punish clues). */
+  clues: number;
+}
+
+export type StatKind = Exclude<keyof ProfileStats, "playDays">;
+
+export const emptyStats = (): ProfileStats => ({ threats: 0, free: 0, mates: 0, cleanBoss: 0, soloBoss: 0, realBoard: 0, comebacks: 0, playDays: 0, clues: 0 });
 
 export interface Profile {
   id: string;
@@ -64,10 +86,16 @@ export interface Profile {
   days: string[];
   /** Parent override: every lesson open. */
   unlockAll: boolean;
+  stats: ProfileStats;
+  belt: BeltId;
+  /** A belt earned but not yet celebrated (the ceremony shows on the map). */
+  beltPending: BeltId | null;
+  /** Belts earned, oldest first (for the parent). */
+  beltHistory: { id: BeltId; at: string }[];
 }
 
 export interface ProfilesState {
-  v: 2;
+  v: 3;
   activeId: string;
   profiles: Profile[];
 }
@@ -81,19 +109,35 @@ export const MAX_MISSED = 100;
 export const CREST_IDS = ["rocket", "cat", "turtle", "rabbit", "bird", "fish", "zap", "dog"] as const;
 
 export function newProfile(id: string, name: string, level: Level = "starter", crest = "rocket"): Profile {
-  return { id, name, crest, level, xp: 0, nodes: {}, threatStreak: 0, recentBoss: [], missed: [], cards: {}, days: [], unlockAll: false };
+  return { id, name, crest, level, xp: 0, nodes: {}, threatStreak: 0, recentBoss: [], missed: [], cards: {}, days: [], unlockAll: false, stats: emptyStats(), belt: "white", beltPending: null, beltHistory: [] };
 }
 
-const DEFAULTS: ProfilesState = { v: 2, activeId: "p1", profiles: [newProfile("p1", "Player 1")] };
+const DEFAULTS: ProfilesState = { v: 3, activeId: "p1", profiles: [newProfile("p1", "Player 1")] };
 
-/** v1 (Milestone 1) had one profile without levels, misses or cards. */
+/**
+ * v1 (Milestone 1) had one profile without levels, misses or cards; v2 had no
+ * stats or belts. Older profiles start at white with play days counted from `days`;
+ * past lessons count at once, so a kid may earn a belt on first open.
+ */
 export function migrateProfiles(raw: unknown): ProfilesState | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as { v?: number; activeId?: string; profiles?: Partial<Profile>[] };
   if (!Array.isArray(r.profiles) || !r.profiles.length) return null;
-  const profiles = r.profiles.map((p, i) => ({ ...newProfile(p.id ?? `p${i + 1}`, p.name ?? `Player ${i + 1}`), ...p }) as Profile);
+  const profiles = r.profiles.map((p, i) => {
+    const base = { ...newProfile(p.id ?? `p${i + 1}`, p.name ?? `Player ${i + 1}`), ...p } as Profile;
+    const stats = { ...emptyStats(), playDays: base.days.length, ...(p.stats ?? {}) };
+    return withBelt({ ...base, stats });
+  });
   const activeId = profiles.some((p) => p.id === r.activeId) ? r.activeId! : profiles[0].id;
-  return { v: 2, activeId, profiles };
+  return { v: 3, activeId, profiles };
+}
+
+
+/** Promote to the belt the stats now earn; the ceremony shows the highest one reached. */
+export function withBelt(p: Profile): Profile {
+  const earned = earnedBelt(p, BOSS_NODE_IDS);
+  if (earned === p.belt) return p;
+  return { ...p, belt: earned, beltPending: earned, beltHistory: [...p.beltHistory, { id: earned, at: new Date().toISOString() }] };
 }
 
 export const profilesStore = createLocalStore<ProfilesState>("oq:profiles", DEFAULTS, migrateProfiles);
@@ -119,6 +163,26 @@ export function updateProfile(id: string, fn: (p: Profile) => Profile) {
 
 export function updateActive(fn: (p: Profile) => Profile) {
   updateProfile(profilesStore.getSnapshot().activeId, fn);
+}
+
+/** A skill the kid just showed. Belts are re-checked. */
+export function recordStat(kind: StatKind, n = 1) {
+  if (n <= 0) return;
+  updateActive((p) => withBelt({ ...p, stats: { ...p.stats, [kind]: p.stats[kind] + n } }));
+}
+
+/** The ceremony was shown. */
+export function clearBeltPending(id: string) {
+  updateProfile(id, (p) => ({ ...p, beltPending: null }));
+}
+
+/** An old mistake, now solved first try with no clue. */
+export function recordComeback(missedId: string) {
+  updateActive((p) => {
+    if (!p.missed.some((m) => m.id === missedId && !m.beatenAt)) return p;
+    const at = new Date().toISOString();
+    return withBelt({ ...p, missed: p.missed.map((m) => (m.id === missedId ? { ...m, beatenAt: at } : m)), stats: { ...p.stats, comebacks: p.stats.comebacks + 1 } });
+  });
 }
 
 export function switchProfile(id: string) {
@@ -217,7 +281,7 @@ const today = () => {
 
 export function recordPlayDay() {
   const d = today();
-  updateActive((p) => (p.days.at(-1) === d ? p : { ...p, days: [...p.days, d].slice(-60) }));
+  updateActive((p) => (p.days.at(-1) === d ? p : withBelt({ ...p, days: [...p.days, d].slice(-60), stats: { ...p.stats, playDays: p.stats.playDays + 1 } })));
 }
 
 const CROWN_RANK: Crown[] = ["none", "bronze", "silver", "gold"];
@@ -225,8 +289,9 @@ const CROWN_RANK: Crown[] = ["none", "bronze", "silver", "gold"];
 /**
  * Finish a boss game. Bronze for completing; Silver for 2+ stars; Gold for 3 stars
  * against the toughest boss. Returns a level change if the app adapted the level.
+ * `clean`: no serious mistake; `solo`: no clue used (both count only with 2+ stars).
  */
-export function recordNodeResult(nodeId: string, stars: number, beatToughestBoss: boolean): "up" | "down" | null {
+export function recordNodeResult(nodeId: string, stars: number, beatToughestBoss: boolean, extra: { clean?: boolean; solo?: boolean } = {}): "up" | "down" | null {
   let change: "up" | "down" | null = null;
   updateActive((p) => {
     const prev = p.nodes[nodeId] ?? { completed: false, bestStars: 0, crown: "none" as Crown, plays: 0 };
@@ -236,12 +301,15 @@ export function recordNodeResult(nodeId: string, stars: number, beatToughestBoss
     const adapted = adaptLevel(p.level, recentBoss);
     change = adapted.changed;
     if (change) recentBoss = [];
-    return {
+    const good = stars >= 2;
+    const stats = { ...p.stats, cleanBoss: p.stats.cleanBoss + Number(good && !!extra.clean), soloBoss: p.stats.soloBoss + Number(good && !!extra.solo) };
+    return withBelt({
       ...p,
       level: adapted.level,
       recentBoss,
+      stats,
       nodes: { ...p.nodes, [nodeId]: { completed: true, bestStars: Math.max(prev.bestStars, stars), crown, plays: prev.plays + 1 } },
-    };
+    });
   });
   return change;
 }

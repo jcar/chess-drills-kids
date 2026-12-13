@@ -5,6 +5,7 @@
 // cancel: every async step checks `run`, which bumps on each stage change.
 import { Chess, type Color, type Square } from "chess.js";
 import { CORE } from "../lines/core.ts";
+import { PROGRESS } from "../lines/progress.ts";
 import { coachAnalysis, gradeMove, huntFor, type Grade, type Hunt, type LastMove, type Stage } from "../engine/CoachEvaluator.ts";
 import { chooseBotMove } from "../engine/KidBotAdapter.ts";
 import { COACH } from "../engine/config.ts";
@@ -66,6 +67,8 @@ export interface LessonState {
   levelChange: "up" | "down" | null;
   /** The coach's reaction to the last graded move. */
   mood: CoachMood;
+  /** Clues shown in this stage (a boss game with none is a "solo" win). */
+  cluesUsed: number;
   /** The real-board walkthrough: next step and how many kid moves it has. */
   realBoard: { step: number; total: number; done: boolean } | null;
 }
@@ -80,7 +83,11 @@ export interface LessonDeps {
   onThreatSpot: (firstTry: boolean) => void;
   onMissed: (m: Omit<MissedPosition, "id" | "at">) => void;
   /** Returns a level change if finishing this boss game adapted the kid's level. */
-  onFinished: (stars: number, persona: Persona, xp: number) => "up" | "down" | null;
+  onFinished: (stars: number, persona: Persona, xp: number, extra: { clean: boolean; solo: boolean }) => "up" | "down" | null;
+  /** A skill shown (belts count these). */
+  onStat?: (kind: "free" | "mates" | "realBoard") => void;
+  /** The next belt wants a no-clue boss win: the coach says so before boss games. */
+  soloChallenge?: () => boolean;
   rng?: () => number;
 }
 
@@ -138,6 +145,7 @@ export class LessonController {
       xp: 0,
       blunders: 0,
       mood: "happy",
+      cluesUsed: 0,
       meterCp: 0,
       threat: null,
       hunt: null,
@@ -245,10 +253,12 @@ export class LessonController {
       persona,
       levelChange: null,
       realBoard: null,
+      cluesUsed: 0,
     });
     this.syncBoard();
     const prompt = phase === "guided" ? this.node.guidedPrompt : phase === "recall" ? this.node.recallPrompt : CORE.bossIntro;
-    const said = speak(phase === "guided" ? [CORE.letsBuild, prompt] : prompt);
+    const solo = phase === "boss" && this.deps.soloChallenge?.() ? [PROGRESS.soloChallenge] : [];
+    const said = speak(phase === "guided" ? [CORE.letsBuild, prompt] : [prompt, ...solo]);
     if (this.kid === "b" && this.node.leadInOpponentMoveSan) {
       await pause(900);
       if (run !== this.run) return;
@@ -319,6 +329,9 @@ export class LessonController {
     if (stage === "boss" && g.serious) blunders += 1;
     const mood: CoachMood = good ? "cheer" : g.serious || MISS_KINDS[g.verdict] ? "oops" : g.verdict === "okay" ? "happy" : "think";
     this.set({ shapes: g.shapes, streak, xp, blunders, mood });
+
+    if (!g.aborted && g.verdict === "gift") this.deps.onStat?.("free");
+    if (!g.aborted && g.mates) this.deps.onStat?.("mates");
 
     const kind = MISS_KINDS[g.verdict];
     if (kind && !g.aborted) {
@@ -533,7 +546,8 @@ export class LessonController {
   private async scoreBoss(run: number) {
     const stars = this.computeStars();
     this.set({ phase: "boss-result", stars, busy: true, shapes: this.node.evaluateStructure(new Chess(this.game.fen()), [...this.history]).celebrationShapes ?? [] });
-    const levelChange = this.deps.onFinished(stars.total, this.state.persona, this.state.xp);
+    const solo = this.state.cluesUsed === 0;
+    const levelChange = this.deps.onFinished(stars.total, this.state.persona, this.state.xp, { clean: this.state.blunders === 0, solo });
     await speak(CORE.bossDone);
     for (let i = 0; i < stars.total; i++) {
       if (run !== this.run) return;
@@ -543,6 +557,8 @@ export class LessonController {
     if (stars.total === 3) sfx.fanfare();
     if (run !== this.run) return;
     await speak(CORE.stars[stars.total]);
+    if (run !== this.run) return;
+    if (solo && stars.total >= 2) await speak(PROGRESS.soloWin);
     if (run !== this.run) return;
     if (levelChange === "up") await speak(CORE.levelUp);
     if (run !== this.run) return;
@@ -569,7 +585,7 @@ export class LessonController {
       // The game ended before the boss count: still award stars for the boss game.
       const stars = this.computeStars();
       this.set({ stars });
-      this.deps.onFinished(outcome === "won" ? 3 : stars.total, this.state.persona, this.state.xp);
+      this.deps.onFinished(outcome === "won" ? 3 : stars.total, this.state.persona, this.state.xp, { clean: this.state.blunders === 0, solo: this.state.cluesUsed === 0 });
     }
     this.set({ phase: "game-over", outcome, busy: true, offer: false, hunt: null });
     if (outcome === "won") sfx.fanfare();
@@ -612,6 +628,7 @@ export class LessonController {
     const next = this.realMoves[this.game.history().length];
     const rb = this.state.realBoard!;
     if (!next) {
+      this.deps.onStat?.("realBoard");
       this.set({ realBoard: { ...rb, done: true }, shapes: [], busy: false });
       await speak(CORE.realBoardDone);
       return;

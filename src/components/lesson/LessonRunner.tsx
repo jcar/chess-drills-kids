@@ -11,7 +11,9 @@ import { getEngine } from "../../engine/StockfishWorkerClient.ts";
 import { loadExplorer, type ExplorerTree } from "../../engine/explorer.ts";
 import { replayLast, useSpeaking } from "../../audio/VoiceCoach.ts";
 import { settingsStore, useLocalStore } from "../../store/localStore.ts";
-import { activeProfile, addXp, recordMissed, recordNodeResult, recordPlayDay, recordThreatSpot } from "../../store/useProfileStore.ts";
+import { activeProfile, addXp, recordMissed, recordNodeResult, recordPlayDay, recordStat, recordThreatSpot } from "../../store/useProfileStore.ts";
+import { soloChallengeOn } from "../../game/belts.ts";
+import { BOSS_NODE_IDS } from "../../plugins/registry.ts";
 import { ChessgroundBoard } from "../board/ChessgroundBoard.tsx";
 import { ArtImage } from "../ArtImage.tsx";
 import { AdvantageMeter } from "./AdvantageMeter.tsx";
@@ -43,12 +45,17 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
         explorer,
         level: () => activeProfile().level,
         threatStreak: () => activeProfile().threatStreak,
-        onThreatSpot: recordThreatSpot,
-        onMissed: recordMissed,
-        onFinished: (stars, persona, xp) => {
-          addXp(xp);
-          return recordNodeResult(node.id, stars, persona === "tournament-challenger");
+        onThreatSpot: (first) => {
+          recordThreatSpot(first);
+          recordStat("threats");
         },
+        onMissed: recordMissed,
+        onFinished: (stars, persona, xp, extra) => {
+          addXp(xp);
+          return recordNodeResult(node.id, stars, persona === "tournament-challenger", extra);
+        },
+        onStat: (kind) => recordStat(kind),
+        soloChallenge: () => soloChallengeOn(activeProfile(), BOSS_NODE_IDS),
         rng: rngFromUrl(),
       }),
     [plugin, node, explorer],

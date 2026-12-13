@@ -98,8 +98,37 @@ describe("profiles", () => {
   });
 
   it("replaces everything on restore", () => {
-    replaceAllProfiles({ v: 2, activeId: "k2", profiles: [newProfile("k1", "Test Kid A"), newProfile("k2", "Test Kid B")] });
+    replaceAllProfiles({ v: 3, activeId: "k2", profiles: [newProfile("k1", "Test Kid A"), newProfile("k2", "Test Kid B")] });
     expect(state().activeId).toBe("k2");
     expect(state().profiles.map((p) => p.name)).toEqual(["Test Kid A", "Test Kid B"]);
+  });
+});
+
+describe("profiles: stats and belts", () => {
+  it("earns yellow from real play and queues the ceremony once", async () => {
+    const { recordStat, recordNodeResult, clearBeltPending, activeProfile, replaceAllProfiles, newProfile } = await import("../useProfileStore.ts");
+    replaceAllProfiles({ v: 3, activeId: "k1", profiles: [newProfile("k1", "Test Kid A")] });
+    recordStat("threats", 3);
+    recordStat("free", 2);
+    expect(activeProfile().belt).toBe("white");
+    recordNodeResult("some-world.lesson-1", 2, false, { clean: true, solo: true });
+    expect(activeProfile()).toMatchObject({ belt: "yellow", beltPending: "yellow" });
+    expect(activeProfile().stats).toMatchObject({ cleanBoss: 1, soloBoss: 1 });
+    expect(activeProfile().beltHistory.map((h) => h.id)).toEqual(["yellow"]);
+    clearBeltPending("k1");
+    expect(activeProfile().beltPending).toBeNull();
+    recordNodeResult("some-world.lesson-1", 1, false, { clean: true, solo: true });
+    expect(activeProfile().stats).toMatchObject({ cleanBoss: 1, soloBoss: 1 });
+  });
+
+  it("counts a comeback once per missed position", async () => {
+    const { recordMissed, recordComeback, activeProfile, replaceAllProfiles, newProfile } = await import("../useProfileStore.ts");
+    replaceAllProfiles({ v: 3, activeId: "k1", profiles: [newProfile("k1", "Test Kid A")] });
+    recordMissed({ fen: "8/8/8/8/8/8/8/K1k5 w - - 0 1", kidColor: "w", kind: "blunder", playedSan: "Kb1", bestSan: null, nodeId: "n" });
+    const id = activeProfile().missed[0].id;
+    recordComeback(id);
+    recordComeback(id);
+    expect(activeProfile().stats.comebacks).toBe(1);
+    expect(activeProfile().missed[0].beatenAt).toBeTruthy();
   });
 });

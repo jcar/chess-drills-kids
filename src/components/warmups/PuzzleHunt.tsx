@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { speak } from "../../audio/VoiceCoach.ts";
 import type { VoiceLine } from "../../plugins/types.ts";
 import { WARMUP } from "../../lines/warmups.ts";
-import { addXp, useActiveProfile } from "../../store/useProfileStore.ts";
+import { addXp, recordStat, useActiveProfile } from "../../store/useProfileStore.ts";
 import { useLocalStore } from "../../store/localStore.ts";
 import { puzzleAt, puzzlePosition, type PuzzleKind } from "../../warmups/puzzles.ts";
 import { WARMUP_MS, warmupStars } from "../../warmups/schedule.ts";
@@ -41,6 +41,8 @@ export function PuzzleHunt({ kind, lead, onDone, onExit }: WarmupGameProps & { k
     setScore((s) => s + 1);
     setFirst(false);
     addXp(firstTry ? 3 : 1);
+    // Belts count what the kid found on their own.
+    if (firstTry) recordStat(kind === "free-piece" ? "free" : "mates");
     updateKidWarmups(profile.id, (k) => (kind === "free-piece" ? { ...k, free: k.free + 1 } : { ...k, mate: k.mate + 1 }));
   };
 
