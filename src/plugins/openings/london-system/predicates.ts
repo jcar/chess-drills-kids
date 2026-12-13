@@ -1,13 +1,41 @@
 // London System predicates: pure chess.js geometry, no engine, no mutation of
-// the positions passed in. Tested by the plugin contract tests.
+// the positions passed in. Tested by the plugin contract tests and
+// __tests__/london.test.ts. The engine decides what is good chess; these only
+// say whether a sound move is "our plan" and what to praise or hint.
 
-import type { Chess, Square } from "chess.js";
+import { Chess, type Move, type Square } from "chess.js";
 import type { DrawableShape, HabitTrapMatch, MilestoneCheckResult, VoiceLine } from "../../types.ts";
 import { replay } from "../../../chess/position.ts";
 import { piecesInDanger } from "../../../engine/threats.ts";
+import { PIECE_VALUE } from "../../../engine/score.ts";
 
+const v = (voiceId: string, voiceText: string): VoiceLine => ({ voiceId: `london-system.${voiceId}`, voiceText });
+
+/** Lines the predicates can say (habit traps and praise). Every one is listed in a node's extraLines. */
 export const LINES = {
-  e3TrapsBishop: { voiceId: "london-system.habit.e3-traps-bishop", voiceText: "Oops! That pawn traps your bishop inside. Bishop out first!" },
+  e3TrapsBishop: v("habit.e3-traps-bishop", "Oops! That pawn traps your bishop inside. Bishop out first!"),
+  nc3BlocksPyramid: v("habit.nc3-blocks-pyramid", "That knight stands where the pyramid pawn goes. Try the other square!"),
+
+  center: v("praise.center", "Center pawn! You grabbed the middle."),
+  bishopFirst: v("praise.bishop-first", "Bishop out first, before the door closes!"),
+  doorClosed: v("praise.door-closed", "Door closed, and your bishop is already outside!"),
+  kingKnight: v("praise.king-knight", "Knight jumps out toward the middle!"),
+  pyramid: v("praise.pyramid", "Pawn Pyramid! Three pawns guarding each other."),
+  knightBehind: v("praise.knight-behind", "Knight tucks in behind the pyramid. Strong and safe!"),
+  otherBishop: v("praise.other-bishop", "Other bishop out. Now your king can castle!"),
+  castle: v("praise.castle", "Castled! Your king is safe in the corner."),
+  littleHouse: v("praise.little-house", "A little house for your bishop! Smart thinking."),
+  intoHouse: v("praise.into-house", "Bishop hops into its little house. Safe and sound!"),
+  escape: v("praise.escape", "Nice escape! That piece is safe now."),
+  guarded: v("praise.guarded", "You guarded it! Their attack gets nothing."),
+  takeBack: v("praise.take-back", "You took it back! Even trade."),
+  pawnTakesBack: v("praise.pawn-takes-back", "The knight blocks your queen, so the pawn takes back. Smart!"),
+  trade: v("praise.trade", "Bishop trade! Three for three, and your king stays safe."),
+  freePawn: v("praise.free-pawn", "Free pawn! Take what they leave you."),
+  freePiece: v("praise.free-piece", "Free piece! You found it!"),
+  queenKick: v("praise.queen-kick", "Your piece came out and chased their queen. Double job!"),
+  blockPawn: v("praise.block-pawn", "Check blocked with a pawn! That's the B in ABC."),
+  blockPiece: v("praise.block-piece", "Check blocked! That's the B in ABC."),
 } satisfies Record<string, VoiceLine>;
 
 const has = (chess: Chess, sq: Square, color: "w" | "b", type: string) => {
@@ -15,22 +43,86 @@ const has = (chess: Chess, sq: Square, color: "w" | "b", type: string) => {
   return !!p && p.color === color && p.type === type;
 };
 
+const strip = (san: string) => san.replace(/[+#]$/, "");
+
 /** The bishop next to the queen hasn't left home yet. */
 export const bishopHome = (chess: Chess) => has(chess, "c1", "w", "b");
+
+const verbose = (before: Chess, moveSan: string): Move | undefined => before.moves({ verbose: true }).find((m) => m.san === moveSan);
+
+/** Pawn prices of everything `color` has on the board (king 0). */
+export function material(chess: Chess, color: "w" | "b"): number {
+  let n = 0;
+  for (const row of chess.board()) for (const p of row) if (p && p.color === color) n += PIECE_VALUE[p.type];
+  return n;
+}
+
+/** Pawn prices of the White pieces that are attacked and either loose or attacked by something cheaper. */
+const dangerValue = (chess: Chess) => piecesInDanger(chess.fen(), "w").reduce((s, d) => s + PIECE_VALUE[d.piece], 0);
+
+/** Is the piece on `sq` attacked at all by Black (even if it is guarded)? */
+const attackedByBlack = (chess: Chess, sq: Square) => chess.attackers(sq, "b").length > 0;
+
+/** The move saves an attacked piece: it moves away, or a sound guard makes it safe. */
+export function savesPiece(before: Chess, after: Chess, moveSan: string): boolean {
+  const m = verbose(before, moveSan);
+  if (!m) return false;
+  if (m.piece !== "k" && attackedByBlack(before, m.from)) return true;
+  return dangerValue(after) < dangerValue(before);
+}
 
 /** Moves that build the London. Captures, check escapes and saving an attacked piece also count. */
 const PLAN = new Set(["d4", "Bf4", "e3", "Nf3", "c3", "Nbd2", "Nd2", "Bd3", "Be2", "h3", "O-O", "Bg3", "Bh2"]);
 
-export function isLondonMove(before: Chess, _after: Chess, moveSan: string): boolean {
-  const san = moveSan.replace(/[+#]$/, "");
+/**
+ * Does a sound move follow the London plan? The engine has already said it's sound;
+ * this only decides "our plan" vs "good, but not our plan". Recaptures, check escapes
+ * and saving an attacked piece (a chased bishop stepping to safety, a guard for the
+ * pawn their queen is eyeing) always count.
+ */
+export function isLondonMove(before: Chess, after: Chess, moveSan: string): boolean {
+  const san = strip(moveSan);
   if (PLAN.has(san) || san.includes("x") || before.inCheck()) return true;
-  const from = before.moves({ verbose: true }).find((m) => m.san === moveSan)?.from;
-  return !!from && piecesInDanger(before.fen(), "w").some((d) => d.square === from);
+  return savesPiece(before, after, moveSan);
+}
+
+/** Does the moved piece now attack the enemy queen? ("kick the early queen") */
+export function kicksQueen(before: Chess, after: Chess, moveSan: string): boolean {
+  const m = verbose(before, moveSan);
+  if (!m || m.piece === "q" || m.piece === "k") return false;
+  for (const row of after.board()) {
+    for (const p of row) {
+      if (p?.color === "b" && p.type === "q") return after.attackers(p.square, "w").includes(m.to);
+    }
+  }
+  return false;
+}
+
+/** A knight or bishop leaving its first square, or castling. */
+export function develops(before: Chess, moveSan: string): boolean {
+  const m = verbose(before, moveSan);
+  if (!m) return false;
+  return m.san.startsWith("O-O") || ((m.piece === "n" || m.piece === "b") && m.from[1] === "1");
+}
+
+/** London 1.4: against wild play, take what's free, develop fast and chase the queen. */
+export function isChaosMove(before: Chess, after: Chess, moveSan: string): boolean {
+  return isLondonMove(before, after, moveSan) || develops(before, moveSan) || kicksQueen(before, after, moveSan);
+}
+
+/**
+ * A quiet moment: not in check, not behind, nothing of ours hanging and nothing of
+ * theirs free. Plan nudges only fire then; otherwise the engine's view (take it back,
+ * grab it, save it) matters more than our move order.
+ */
+export function calm(before: Chess): boolean {
+  if (before.inCheck() || material(before, "w") < material(before, "b") || dangerValue(before) > 0) return false;
+  return !before.moves({ verbose: true }).some((m) => m.captured && before.attackers(m.to, "b").length === 0);
 }
 
 /** `e3` while the bishop is still on c1: sound, but it breaks the plan. */
 export function e3BeforeBishop(before: Chess, _after: Chess, moveSan: string): HabitTrapMatch | null {
-  if (moveSan.replace(/[+#]$/, "") !== "e3" || !bishopHome(before)) return null;
+  if (strip(moveSan) !== "e3" || !bishopHome(before) || !calm(before)) return null;
   return {
     trapId: "london.e3-before-bf4",
     severity: "nudge",
@@ -42,33 +134,335 @@ export function e3BeforeBishop(before: Chess, _after: Chess, moveSan: string): H
   };
 }
 
-/** The three goals + Bishop Out First, for Star 2 of the first London node. `history` is SAN from `startFen`. */
-export const gateStructure = (startFen: string) => (chess: Chess, history: string[]): MilestoneCheckResult => {
-  const white = replay(startFen, history).filter((m) => m.color === "w");
-  const bishopOut = white.findIndex((m) => m.piece === "b" && m.from === "c1");
-  const e3 = white.findIndex((m) => m.piece === "p" && m.to === "e3" && m.from === "e2");
-  const checks = [
-    has(chess, "d4", "w", "p"), // center
-    bishopOut >= 0 && (e3 === -1 || bishopOut < e3), // bishop out before the door closes
-    [!has(chess, "b1", "w", "n"), !has(chess, "g1", "w", "n"), !bishopHome(chess), !has(chess, "f1", "w", "b")].filter(Boolean).length >= 3, // pieces out
-    has(chess, "g1", "w", "k") && has(chess, "f1", "w", "r"), // castled
-  ];
-  const done = checks.filter(Boolean).length;
-  const shapes: DrawableShape[] = [
-    { orig: "d4", brush: "gold" },
-    { orig: "g1", brush: "emerald" },
-  ];
-  return { achieved: done === checks.length, progressRatio: done / checks.length, celebrationShapes: shapes };
+/**
+ * `Nc3` once the London is under way: the knight stands where the pyramid's side pawn
+ * goes. Not when it answers a check or a queen eyeing the side pawn (there it can be
+ * the best move).
+ */
+export function nc3BlocksPyramid(before: Chess, after: Chess, moveSan: string): HabitTrapMatch | null {
+  if (strip(moveSan) !== "Nc3" || !calm(before)) return null;
+  if (!has(before, "c2", "w", "p") || !has(before, "d4", "w", "p") || bishopHome(before)) return null;
+  if (attackedByBlack(before, "b2") || dangerValue(after) < dangerValue(before)) return null;
+  return {
+    trapId: "london.nc3-blocks-pyramid",
+    severity: "nudge",
+    ...LINES.nc3BlocksPyramid,
+    shapes: [
+      { orig: "c3", brush: "crimson" },
+      { orig: "c2", dest: "c3", brush: "gold" },
+      { orig: "b1", dest: "d2", brush: "gold" },
+    ],
+  };
+}
+
+/** Run every trap in order; the first match wins. */
+export const habits =
+  (...traps: ((before: Chess, after: Chess, moveSan: string) => HabitTrapMatch | null)[]) =>
+  (before: Chess, after: Chess, moveSan: string): HabitTrapMatch | null => {
+    for (const t of traps) {
+      const r = t(before, after, moveSan);
+      if (r) return r;
+    }
+    return null;
+  };
+
+// --- Praise ---------------------------------------------------------------
+
+/** The ideas a node praises. Routine moves get a chime, not a line. */
+export type PraiseIdea =
+  | "center"
+  | "bishop-first"
+  | "door"
+  | "knights"
+  | "pyramid"
+  | "other-bishop"
+  | "castle"
+  | "house"
+  | "escape"
+  | "guard"
+  | "recapture"
+  | "free"
+  | "queen-kick"
+  | "block";
+
+const isPyramid = (c: Chess) => has(c, "c3", "w", "p") && has(c, "d4", "w", "p") && has(c, "e3", "w", "p");
+
+/** Specific praise for a sound move that does one of `ideas`; null for routine moves. */
+export const londonPraise =
+  (ideas: readonly PraiseIdea[]) =>
+  (before: Chess, after: Chess, moveSan: string): VoiceLine | null => {
+    const on = new Set(ideas);
+    const m = verbose(before, moveSan);
+    if (!m) return null;
+    const san = strip(moveSan);
+
+    if (before.inCheck()) {
+      if (!on.has("block") || m.piece === "k" || m.captured) return null;
+      return m.piece === "p" ? LINES.blockPawn : LINES.blockPiece;
+    }
+    if (m.san.startsWith("O-O")) return on.has("castle") ? LINES.castle : null;
+
+    if (m.captured) {
+      const behind = material(before, "w") < material(before, "b");
+      const guarded = before.attackers(m.to, "b").length > 0;
+      if (on.has("recapture") && behind) {
+        if (m.piece === "p" && m.to === "d3" && m.from === "c2" && has(before, "d2", "w", "n")) return LINES.pawnTakesBack;
+        return LINES.takeBack;
+      }
+      if (on.has("free") && !guarded) return m.captured === "p" ? LINES.freePawn : LINES.freePiece;
+      if (on.has("recapture") && m.piece === "b" && m.captured === "b") return LINES.trade;
+      return null;
+    }
+    if (on.has("queen-kick") && kicksQueen(before, after, moveSan)) return LINES.queenKick;
+    if (on.has("house") && san === "Bh2" && attackedByBlack(before, "f4")) return LINES.intoHouse;
+    if (on.has("escape") && m.piece !== "p" && m.piece !== "k" && attackedByBlack(before, m.from)) return LINES.escape;
+    if (on.has("guard") && dangerValue(after) < dangerValue(before)) return LINES.guarded;
+
+    if (on.has("center") && san === "d4" && m.from === "d2") return LINES.center;
+    if (on.has("bishop-first") && san === "Bf4" && m.from === "c1" && has(before, "e2", "w", "p")) return LINES.bishopFirst;
+    if (on.has("door") && san === "e3" && !bishopHome(before)) return LINES.doorClosed;
+    if (on.has("pyramid") && san === "c3" && isPyramid(after)) return LINES.pyramid;
+    if (on.has("knights") && san === "Nf3" && m.from === "g1") return LINES.kingKnight;
+    if (on.has("knights") && m.piece === "n" && m.from === "b1" && m.to === "d2") return LINES.knightBehind;
+    if (on.has("other-bishop") && m.piece === "b" && m.from === "f1" && (san === "Bd3" || san === "Be2") && !has(after, "g1", "w", "n")) return LINES.otherBishop;
+    if (on.has("house") && san === "h3" && m.from === "h2" && (has(before, "f4", "w", "b") || has(before, "g3", "w", "b"))) return LINES.littleHouse;
+    return null;
+  };
+
+
+// --- Star 2: the plan built -----------------------------------------------
+
+/** A node's own goal, on top of the three goals. */
+export type NodeGoal = "bishop-first" | "pyramid" | "hideout" | "no-material-lost";
+
+const centerPawn = (c: Chess) => (["d4", "e4", "d5", "e5"] as Square[]).some((sq) => has(c, sq, "w", "p"));
+const minorsOut = (c: Chess) => [!has(c, "b1", "w", "n"), !has(c, "g1", "w", "n"), !bishopHome(c), !has(c, "f1", "w", "b")].filter(Boolean).length;
+const castled = (c: Chess) => (has(c, "g1", "w", "k") && has(c, "f1", "w", "r")) || (has(c, "c1", "w", "k") && has(c, "d1", "w", "r"));
+
+/**
+ * The three goals (a center pawn, three of four little pieces out, castled) plus the
+ * node's own goal. `history` is SAN from `startFen`. Pure: replays on its own board.
+ */
+export const londonStructure =
+  (startFen: string, goal: NodeGoal) =>
+  (chess: Chess, history: string[]): MilestoneCheckResult => {
+    const moves = replay(startFen, history);
+    const white = moves.filter((m) => m.color === "w");
+    let own = false;
+    if (goal === "bishop-first") {
+      const bishopOut = white.findIndex((m) => m.piece === "b" && m.from === "c1");
+      const e3 = white.findIndex((m) => m.piece === "p" && m.to === "e3" && m.from === "e2");
+      own = bishopOut >= 0 ? e3 === -1 || bishopOut < e3 : !bishopHome(new Chess(startFen)) && !bishopHome(chess);
+    } else if (goal === "pyramid") {
+      const g = new Chess(startFen);
+      own = isPyramid(g);
+      for (const m of moves) {
+        g.move(m.san);
+        if (isPyramid(g)) own = true;
+      }
+    } else if (goal === "hideout") {
+      const darkBishop = chess.board().flat().some((p) => p?.color === "w" && p.type === "b" && (p.square.charCodeAt(0) + Number(p.square[1])) % 2 === 0);
+      own = has(chess, "h3", "w", "p") || has(chess, "h2", "w", "b") || has(chess, "g3", "w", "b") || (!darkBishop && !bishopHome(chess));
+    } else {
+      own = material(chess, "w") >= material(chess, "b");
+    }
+    const checks = [own, centerPawn(chess), minorsOut(chess) >= 3, castled(chess)];
+    const done = checks.filter(Boolean).length;
+    const shapes: DrawableShape[] = [
+      { orig: "d4", brush: "gold" },
+      { orig: "g1", brush: "emerald" },
+    ];
+    return { achieved: done === checks.length, progressRatio: done / checks.length, celebrationShapes: shapes };
+  };
+
+// --- Guided hints -----------------------------------------------------------
+
+/** One plan step for the hint arrows: a move by its from/to squares, offered only `when` it fits. */
+export interface PlanStep {
+  from: Square;
+  to: Square;
+  when?: (chess: Chess) => boolean;
+}
+
+const legalFrom = (chess: Chess, from: Square, to: Square): Move | undefined =>
+  chess.moves({ verbose: true }).find((m) => m.from === from && m.to === to && (!m.promotion || m.promotion === "q"));
+
+/** The move doesn't leave anything newly hanging. */
+const safe = (chess: Chess, m: Move) => {
+  const g = new Chess(chess.fen());
+  g.move(m.san);
+  return dangerValue(g) <= dangerValue(chess) && !piecesInDanger(g.fen(), "w").some((d) => d.square === m.to);
 };
 
-/** The next plan step as an arrow, for the Guided stage. */
-export function gateHints(chess: Chess): DrawableShape[] {
-  const p = (sq: Square) => chess.get(sq);
-  if (p("d2")?.type === "p") return [{ orig: "d2", dest: "d4", brush: "sapphire" }];
-  if (bishopHome(chess) && !p("d2") && !p("e3") && !p("f4")) return [{ orig: "c1", dest: "f4", brush: "sapphire" }];
-  if (p("e2")?.type === "p" && !bishopHome(chess)) return [{ orig: "e2", dest: "e3", brush: "sapphire" }];
-  if (p("g1")?.type === "n") return [{ orig: "g1", dest: "f3", brush: "sapphire" }];
-  if (p("f1")?.type === "b") return [{ orig: "f1", dest: "d3", brush: "sapphire" }];
-  if (p("e1")?.type === "k" && !p("f1") && !p("g1")) return [{ orig: "e1", dest: "g1", brush: "sapphire" }];
-  return [];
+const arrow = (m: Move): DrawableShape[] => [{ orig: m.from, dest: m.to, brush: "sapphire" }];
+
+const firstSafe = (chess: Chess, steps: PlanStep[]): Move | undefined => {
+  for (const s of steps) {
+    if (s.when && !s.when(chess)) continue;
+    const m = legalFrom(chess, s.from, s.to);
+    if (m && safe(chess, m)) return m;
+  }
+  return undefined;
+};
+
+/** Where the f4 bishop goes when it is chased, best first (the engine still grades it). */
+const BISHOP_ESCAPES: PlanStep[] = [
+  { from: "f4", to: "h2" },
+  { from: "f4", to: "e5" },
+  { from: "f4", to: "g5" },
+  { from: "f4", to: "g3" },
+];
+
+/** The queen guards the side pawn. Engine: with the knight on d2 the queen is better in front; with it on f3, beside. */
+const b2Guards = (chess: Chess): PlanStep[] =>
+  has(chess, "d2", "w", "n")
+    ? [
+        { from: "d1", to: "b3" },
+        { from: "d1", to: "c2" },
+      ]
+    : [
+        { from: "d1", to: "c2" },
+        { from: "d1", to: "b3" },
+      ];
+
+/**
+ * Hint arrows for the Guided stage, in priority order:
+ *   1. in check → the block or capture that leaves the least hanging, cheapest piece first;
+ *   2. behind in material, or something is free → take it (best gain, then cheapest taker);
+ *   3. the f4 bishop is chased → its little house or another safe square
+ *      (or trade first if their bishop offers it);
+ *   4. their queen eyes the side pawn → the queen guards it (or the knight jumps out if the side pawn hasn't moved);
+ *   5. anything else hanging → the move that leaves the least hanging;
+ *   6. the next plan step that's legal and safe.
+ */
+export const londonHints =
+  (plan: PlanStep[]) =>
+  (chess: Chess): DrawableShape[] => {
+    if (chess.turn() !== "w" || chess.isGameOver()) return [];
+    const legal = chess.moves({ verbose: true });
+
+    if (chess.inCheck()) {
+      // Block (or capture the checker) with whatever leaves the least hanging, cheapest piece first.
+      const left = (m: Move) => {
+        const g = new Chess(chess.fen());
+        g.move(m.san);
+        return dangerValue(g);
+      };
+      const blocks = legal.filter((m) => m.piece !== "k").sort((a, b) => left(a) - left(b) || PIECE_VALUE[a.piece] - PIECE_VALUE[b.piece]);
+      return blocks.length ? arrow(blocks[0]) : [];
+    }
+
+    // Free things, or (when behind) even trades that take back. Best net gain first,
+    // then the cheapest taker, then the one nearer the middle (the e-pawn before the c-pawn).
+    const behind = material(chess, "w") < material(chess, "b");
+    const gain = (m: Move) => PIECE_VALUE[m.captured!] - (chess.attackers(m.to, "b").length ? PIECE_VALUE[m.piece] : 0);
+    const middle = (m: Move) => Math.abs(m.from.charCodeAt(0) - 100.5);
+    // Not the center pawn taking toward the side (…c5): the engine shows they win it back.
+    const keepsCenter = (m: Move) => !(m.piece === "p" && m.from === "d4" && m.to === "c5");
+    const takes = legal
+      .filter((m) => m.captured && gain(m) >= 0 && keepsCenter(m) && (behind || chess.attackers(m.to, "b").length === 0))
+      .sort((a, b) => gain(b) - gain(a) || PIECE_VALUE[a.piece] - PIECE_VALUE[b.piece] || middle(a) - middle(b));
+    if (takes.length) return arrow(takes[0]);
+
+    // Chased: a knight on the edge, a bishop offering a trade, a pawn, or simply in danger.
+    // (A knight on g6 also eyes the bishop, but the engine is happy to let it take there.)
+    const chasers = chess.attackers("f4", "b").filter((sq) => {
+      const t = chess.get(sq)?.type;
+      return sq === "h5" || t === "b" || t === "p";
+    });
+    const f4Danger = piecesInDanger(chess.fen(), "w").some((d) => d.square === "f4");
+    if (has(chess, "f4", "w", "b") && (chasers.length || f4Danger)) {
+      const trade = legal.find((m) => m.from === "f4" && m.captured === "b");
+      const m = trade ?? firstSafe(chess, BISHOP_ESCAPES);
+      if (m) return arrow(m);
+    }
+
+    if (has(chess, "b2", "w", "p") && chess.attackers("b2", "b").some((sq) => chess.get(sq)?.type === "q") && !chess.attackers("b2", "w").length) {
+      const m = has(chess, "c2", "w", "p") ? firstSafe(chess, [{ from: "b1", to: "c3" }]) : firstSafe(chess, b2Guards(chess));
+      if (m) return arrow(m);
+    }
+
+    // Anything else hanging: the move that leaves the least hanging, a little piece coming out first.
+    const hanging = dangerValue(chess);
+    if (hanging > 0) {
+      const left = (m: Move) => {
+        const g = new Chess(chess.fen());
+        g.move(m.san);
+        return dangerValue(g);
+      };
+      // Prefer the node's own plan step, then a little piece coming out, then the cheapest piece.
+      const rank = (m: Move) => {
+        const i = plan.findIndex((s) => s.from === m.from && s.to === m.to);
+        return i >= 0 ? i : plan.length + ((m.piece === "n" || m.piece === "b") && m.from[1] === "1" ? 0 : 1);
+      };
+      const best = legal.map((m) => ({ m, left: left(m) })).sort((a, b) => a.left - b.left || rank(a.m) - rank(b.m) || PIECE_VALUE[a.m.piece] - PIECE_VALUE[b.m.piece])[0];
+      if (best && best.left < hanging) return arrow(best.m);
+    }
+
+    const m = firstSafe(chess, plan);
+    return m ? arrow(m) : [];
+  };
+
+const bishopOut = (c: Chess) => !bishopHome(c);
+const pyramidReady = (c: Chess) => has(c, "d4", "w", "p") && has(c, "e3", "w", "p");
+
+const CENTER: PlanStep = { from: "d2", to: "d4" };
+const BISHOP: PlanStep = { from: "c1", to: "f4" };
+const DOOR: PlanStep = { from: "e2", to: "e3", when: bishopOut };
+const KING_KNIGHT: PlanStep = { from: "g1", to: "f3" };
+const SIDE_PAWN: PlanStep = { from: "c2", to: "c3", when: pyramidReady };
+const QUEEN_KNIGHT: PlanStep = { from: "b1", to: "d2", when: (c) => !has(c, "c2", "w", "p") || !has(c, "d4", "w", "p") };
+const OTHER_BISHOP: PlanStep = { from: "f1", to: "d3" };
+const OTHER_BISHOP_LOW: PlanStep = { from: "f1", to: "e2" };
+const CASTLE: PlanStep = { from: "e1", to: "g1" };
+/**
+ * The little house: only while the bishop is out on its diagonal and their king's
+ * knight could chase it. The engine found it loses time against the c6 knight and
+ * f5 bishop pair, and after the bishops are traded, so no hint then.
+ */
+const HOUSE: PlanStep = {
+  from: "h2",
+  to: "h3",
+  when: (c) => has(c, "f4", "w", "b") && has(c, "f6", "b", "n") && !(has(c, "c6", "b", "n") && (has(c, "f5", "b", "b") || has(c, "e6", "b", "p"))),
+};
+
+/** London 1.1's plan: center, bishop out first, door, knight, other bishop, castle. */
+export const GATE_PLAN: PlanStep[] = [CENTER, BISHOP, DOOR, KING_KNIGHT, OTHER_BISHOP, CASTLE];
+/** London 1.2: the Pawn Pyramid, both knights, then the other bishop and castle. */
+export const PYRAMID_PLAN: PlanStep[] = [CENTER, BISHOP, DOOR, SIDE_PAWN, KING_KNIGHT, QUEEN_KNIGHT, OTHER_BISHOP, OTHER_BISHOP_LOW, CASTLE];
+/** London 1.3: knight, little house, other bishop, castle, then the pyramid. */
+export const HIDEOUT_PLAN: PlanStep[] = [KING_KNIGHT, HOUSE, OTHER_BISHOP, OTHER_BISHOP_LOW, CASTLE, SIDE_PAWN, QUEEN_KNIGHT];
+/** London 1.4: little pieces out fast, then castle. */
+export const CHAOS_PLAN: PlanStep[] = [CENTER, KING_KNIGHT, BISHOP, DOOR, OTHER_BISHOP, OTHER_BISHOP_LOW, CASTLE, SIDE_PAWN, QUEEN_KNIGHT];
+/** London 1.5: the whole fortress. */
+export const FORTRESS_PLAN: PlanStep[] = [CENTER, BISHOP, DOOR, SIDE_PAWN, KING_KNIGHT, QUEEN_KNIGHT, OTHER_BISHOP, OTHER_BISHOP_LOW, HOUSE, CASTLE];
+
+/** 1.1's hint arrows. Kept as a named export for the e2e and coach tests. */
+export const gateHints = londonHints(GATE_PLAN);
+
+/** For drills and tests: the move a hint arrow shows, as SAN (null if none). */
+export function hintSan(chess: Chess, shapes: DrawableShape[]): string | null {
+  const s = shapes.find((x) => x.dest);
+  if (!s?.dest) return null;
+  return legalFrom(chess, s.orig, s.dest)?.san ?? null;
 }
+
+const PRAISE_BY_IDEA: Record<PraiseIdea, VoiceLine[]> = {
+  center: [LINES.center],
+  "bishop-first": [LINES.bishopFirst],
+  door: [LINES.doorClosed],
+  knights: [LINES.kingKnight, LINES.knightBehind],
+  pyramid: [LINES.pyramid],
+  "other-bishop": [LINES.otherBishop],
+  castle: [LINES.castle],
+  house: [LINES.littleHouse, LINES.intoHouse],
+  escape: [LINES.escape],
+  guard: [LINES.guarded],
+  recapture: [LINES.takeBack, LINES.pawnTakesBack, LINES.trade],
+  free: [LINES.freePawn, LINES.freePiece],
+  "queen-kick": [LINES.queenKick],
+  block: [LINES.blockPawn, LINES.blockPiece],
+};
+
+/** The praise lines a node with these ideas can say, for its extraLines. */
+export const praiseLines = (ideas: readonly PraiseIdea[]): VoiceLine[] => ideas.flatMap((i) => PRAISE_BY_IDEA[i]);
