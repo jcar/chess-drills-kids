@@ -30,10 +30,13 @@ let checked = 0;
  * searches, so the two scores can disagree slightly: the best move itself always loses 0.
  */
 async function lossOf(fen: string, uci: string): Promise<{ loss: number; best: string | null }> {
-  const best = await engine.analyze(fen, { depth: DEPTH, multiPV: 1 });
-  if (best.bestMove === uci) return { loss: 0, best: best.bestMove };
-  const played = await engine.analyze(fen, { depth: DEPTH, multiPV: 1, searchMoves: [uci] });
-  return { loss: Math.max(0, (best.lines[0]?.cp ?? 0) - (played.lines[0]?.cp ?? 0)), best: best.bestMove };
+  // One MultiPV search scores the top moves together; only a move outside it needs its own search.
+  const best = await engine.analyze(fen, { depth: DEPTH, multiPV: 4 });
+  const top = best.lines[0];
+  if (!top || top.uci === uci) return { loss: 0, best: best.bestMove };
+  const same = best.lines.find((l) => l.uci === uci);
+  const played = same ?? (await engine.analyze(fen, { depth: DEPTH, multiPV: 1, searchMoves: [uci] })).lines[0];
+  return { loss: Math.max(0, top.cp - (played?.cp ?? 0)), best: best.bestMove };
 }
 for (const p of plugins) {
   for (const node of p.nodes) {

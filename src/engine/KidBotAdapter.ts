@@ -203,6 +203,13 @@ export async function chooseBotMove({ fen, persona, engine, explorer, node, rng 
   if (engine) {
     const a = await engine.analyze(fen, { depth: cfg.depth, multiPV: cfg.multiPV, priority: "move" });
     const cands = a.lines.filter((l) => byUci.has(l.uci)).map((l) => ({ move: byUci.get(l.uci)!, cp: l.cp }));
+    // A node's branch must stay reachable even when the shallow search drops it from the list.
+    for (const san of Object.keys(branch)) {
+      const mv = bySan.get(san);
+      if (!mv || cands.some((c) => c.move.san === san)) continue;
+      const b = await engine.analyze(fen, { depth: cfg.depth, multiPV: 1, searchMoves: [mv.lan], priority: "move" });
+      if (b.lines[0]) cands.push({ move: mv, cp: b.lines[0].cp });
+    }
     if (cands.length) {
       const adj = cands.map((c) => c.cp + (branch[c.move.san] ?? 0) + cfg.bias(c.move, game, c.cp));
       const top = Math.max(...adj);

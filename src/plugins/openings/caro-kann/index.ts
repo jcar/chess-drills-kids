@@ -125,7 +125,7 @@ const helperPawn: OpeningNode = {
 
 const ADVANCE = {
   e5: v("advance.bp.e5", "Their pawn pushes past. Quick, get your bishop out!"),
-  ne7: v("advance.bp.ne7", "Knights tiptoe out behind your pawn wall."),
+  ne7: v("advance.bp.nh6", "Their pawn blocks this knight's square, so it hops to the side."),
   outro: v("advance.outro", "Bishop out first, then build the pyramid. If chased, hop back!"),
   guided: v("advance.guided", "Your turn! When their pawn pushes past, get your bishop out."),
   recall: v("advance.recall", "No hints now. Bishop out, then close the door!"),
@@ -151,12 +151,10 @@ const advanceEscape: OpeningNode = {
     step("Be2"),
     step("Nd7", arrow("b8", "d7")),
     step("O-O"),
-    step("Ne7", arrow("g8", "e7"), ADVANCE.ne7),
-    step("Nbd2"),
-    step("Ng6", arrow("e7", "g6")),
-    step("Nb3"),
     step("Be7", arrow("f8", "e7"), SHARED.lastBishop),
-    step("Re1"),
+    step("c3"),
+    step("Nh6", arrow("g8", "h6"), ADVANCE.ne7),
+    step("Nbd2"),
     step("O-O", arrow("e8", "g8", "gold"), SHARED.castle),
   ],
   blueprintOutro: ADVANCE.outro,
@@ -169,7 +167,7 @@ const advanceEscape: OpeningNode = {
     { at: "e4 c6 d4 d5 e5 Bf5", bonusesCp: { g4: 220, h4: 200, Nc3: 60 } },
     { at: "e4 c6 d4 d5 e5 Bf5 Nc3 e6", bonusesCp: { g4: 300 } },
   ],
-  isThemeMove: themeMoves(["c6", "d5", "Bf5", "e6", "Bg6", "Be4", "Bh7", "h5", "h6", "c5", "Nd7", "Ne7", "Ng6", "Nf5", "Nc6", "Be7", "Qb6", "Qa5+", "Nf6", "dxe4"], [pokesChain, bishopEscapes]),
+  isThemeMove: themeMoves(["c6", "d5", "Bf5", "e6", "Bg6", "Be4", "Bh7", "h5", "h6", "c5", "Nd7", "Ne7", "Ng6", "Nh6", "Nf5", "Nc6", "Be7", "Qb6", "Qa5+", "Nf6", "dxe4"], [pokesChain, bishopEscapes]),
   detectHabitTrap: traps(e6LocksBishop, queenTakesBack),
   evaluateStructure: shieldStructure({ bishopFirst: true, pyramid: true }),
   praise: praiseFrom(P.bishopFirst, P.closeDoor, P.bishopEscape, P.pokeChain, P.centerPawn, P.takeBackHelper, P.blockCheck),
@@ -185,7 +183,7 @@ const advanceEscape: OpeningNode = {
   guidedHintShapes: shieldHints,
   bossPersonas: ["club-starter", "tournament-challenger"],
   engineCheckedLines: [
-    "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 Nd7 O-O Ne7 Nbd2 Ng6 Nb3 Be7 Re1 O-O",
+    "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 Nd7 O-O Be7 c3 Nh6 Nbd2 O-O",
     "e4 c6 d4 d5 e5 Bf5 Nc3 e6 g4 Bg6 Nge2 c5",
     "e4 c6 d4 d5 e5 Bf5 g4 Be4 f3 Bg6 h4 h5",
     "e4 c6 d4 d5 e5 Bf5 h4 h5 c4 e6",
@@ -564,7 +562,7 @@ const plugin: OpeningPlugin = {
   introVoice: v("intro", "Welcome to the Caro-Kann Shield! Build a pawn wall they can't crack."),
   explorer: "caro-kann",
   // The dream setup: helper pawn, center pawn, bishop outside the pyramid, knights out, castled.
-  recipe: "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 Nd7 O-O Ne7 Nbd2 Ng6 Nb3 Be7 Re1 O-O",
+  recipe: "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 Nd7 O-O Be7 c3 Nh6 Nbd2 O-O",
   assets,
   nodes: [helperPawn, advanceEscape, exchangeActivate, kickTheQueen, sameShieldVsD4, caroBossArena],
 };

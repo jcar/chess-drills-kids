@@ -313,3 +313,12 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
     five personas and 14 boss moves.
   - Blueprint opponent moves play faster (0.55 s) so blueprints that end castled stay short.
   - `npm run validate`: the engine's best move always counts as 0 cp lost (the hash table carries over).
+- 2026-12-13 (round 2, Caro-Kann 2.1–2.6, all engine-checked at depth 14):
+  - Exchange (2.3): the bishop goes to g4, because …Bf5 hangs against White's bishop on d3. Against
+    Qb3 the guard is …Qd7, since …Qc7?? loses the queen to Bxc7 when White's bishop is on f4.
+  - 1.d4 (2.5) uses the Slav explorer data; the bishop habit is off when White has a pawn on c4 (Qb3 hits b7).
+  - …e6 before the bishop is an undo where the engine says it costs (Advance e5 pawn, a knight on
+    e4, a knight on c3 with the e-pawn home, the Exchange with White's bishop on d3), and a nudge elsewhere.
+  - Advance blueprint and recipe: …Nd7, …Be7, …Nh6 (the e5 pawn takes away f6), castle.
+  - Bots: a node's branch moves stay reachable in the engine phase (scored with searchmoves).
+  - `npm run validate` scores the played move from the same MultiPV search when it can.

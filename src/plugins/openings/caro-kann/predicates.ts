@@ -115,7 +115,11 @@ export function bishopExit(chess: Chess): Square | null {
  * on c3 backing an e-pawn push that would lock the bishop in for good.
  */
 const e6IsCostly = (chess: Chess) =>
-  has(chess, "e5", "w", "p") || has(chess, "e4", "w", "n") || (has(chess, "c3", "w", "n") && has(chess, "e2", "w", "p") && has(chess, "d5", "b", "p"));
+  has(chess, "e5", "w", "p") ||
+  has(chess, "e4", "w", "n") ||
+  (has(chess, "c3", "w", "n") && has(chess, "e2", "w", "p") && has(chess, "d5", "b", "p")) ||
+  // Exchange structure (Black's c-pawn gone) with White's bishop on d3: the bishop belongs on g4 first.
+  (has(chess, "d3", "w", "b") && has(chess, "d5", "b", "p") && !has(chess, "c6", "b", "p") && !has(chess, "c7", "b", "p"));
 
 /** `…e6` while the light bishop could still get out: the door closes on it. */
 export function e6LocksBishop(before: Chess, _after: Chess, moveSan: string): HabitTrapMatch | null {
