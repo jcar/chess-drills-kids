@@ -74,6 +74,12 @@ export interface ProfilesState {
 
 export const MAX_MISSED = 100;
 
+/**
+ * Crest ids a parent can pick, in picker order. The pictures live in
+ * components/profile/crests.tsx (Lucide icons until generated art exists).
+ */
+export const CREST_IDS = ["rocket", "cat", "turtle", "rabbit", "bird", "fish", "zap", "dog"] as const;
+
 export function newProfile(id: string, name: string, level: Level = "starter", crest = "rocket"): Profile {
   return { id, name, crest, level, xp: 0, nodes: {}, threatStreak: 0, recentBoss: [], missed: [], cards: {}, days: [], unlockAll: false };
 }
@@ -119,10 +125,65 @@ export function switchProfile(id: string) {
   profilesStore.update((s) => (s.profiles.some((p) => p.id === id) ? { ...s, activeId: id } : s));
 }
 
-export function addProfile(name: string, level: Level, crest?: string): string {
-  const id = `p${Date.now().toString(36)}`;
-  profilesStore.update((s) => ({ ...s, profiles: [...s.profiles, newProfile(id, name, level, crest)] }));
+/** Longest name the parent area accepts (keeps the crest row tidy). */
+export const MAX_NAME_LENGTH = 20;
+
+/** Trim and shorten a typed name; null if nothing is left. */
+export function cleanName(name: string): string | null {
+  const n = name.replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LENGTH).trim();
+  return n || null;
+}
+
+function uniqueId(taken: Set<string>): string {
+  const base = `p${Date.now().toString(36)}`;
+  let id = base;
+  for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
   return id;
+}
+
+/** Adds a profile (blank names become "Player N"). Returns the new id. */
+export function addProfile(name: string, level: Level, crest?: string): string {
+  let id = "";
+  profilesStore.update((s) => {
+    id = uniqueId(new Set(s.profiles.map((p) => p.id)));
+    const used = new Set(s.profiles.map((p) => p.crest));
+    const pick = crest ?? CREST_IDS.find((c) => !used.has(c)) ?? CREST_IDS[0];
+    return { ...s, profiles: [...s.profiles, newProfile(id, cleanName(name) ?? `Player ${s.profiles.length + 1}`, level, pick)] };
+  });
+  return id;
+}
+
+export function renameProfile(id: string, name: string): boolean {
+  const n = cleanName(name);
+  if (!n) return false;
+  updateProfile(id, (p) => ({ ...p, name: n }));
+  return true;
+}
+
+export function setCrest(id: string, crest: string) {
+  updateProfile(id, (p) => ({ ...p, crest }));
+}
+
+/** A parent's level choice. Clears the boss history so the app doesn't flip it straight back. */
+export function setLevel(id: string, level: Level) {
+  updateProfile(id, (p) => (p.level === level ? p : { ...p, level, recentBoss: [] }));
+}
+
+export function setUnlockAll(id: string, unlockAll: boolean) {
+  updateProfile(id, (p) => ({ ...p, unlockAll }));
+}
+
+export function deleteMissed(id: string, missedId: string) {
+  updateProfile(id, (p) => ({ ...p, missed: p.missed.filter((m) => m.id !== missedId) }));
+}
+
+export function clearMissed(id: string) {
+  updateProfile(id, (p) => ({ ...p, missed: [] }));
+}
+
+/** Replace every profile (a restored backup). The state must already be validated. */
+export function replaceAllProfiles(next: ProfilesState) {
+  profilesStore.set(next);
 }
 
 export function removeProfile(id: string) {

@@ -1,0 +1,90 @@
+// Backup files: what's accepted, what's refused, and that a round trip is lossless.
+// Names here are clearly fictional.
+
+import { describe, expect, it } from "vitest";
+import { after } from "../../chess/position.ts";
+import { BACKUP_KIND, backupFilename, makeBackup, parseBackup, parseBackupText } from "../backup.ts";
+import { newProfile, type ProfilesState } from "../useProfileStore.ts";
+
+function sample(): ProfilesState {
+  const a = newProfile("k1", "Test Kid A", "club", "cat");
+  a.xp = 120;
+  a.days = ["2026-12-01", "2026-12-02"];
+  a.nodes = { "some-world.lesson-1": { completed: true, bestStars: 3, crown: "gold", plays: 4 } };
+  a.missed = [{ id: "m1", fen: after("d4 d5 Bf4"), kidColor: "w", kind: "missed-gift", playedSan: "e3", bestSan: "Bxc7", nodeId: "some-world.lesson-1", at: "2026-12-02T10:00:00.000Z" }];
+  a.cards = { c1: { id: "c1", source: "drill", fen: after("d4"), kidColor: "b", nodeId: "n", fsrs: { due: "2026-12-03T00:00:00.000Z" } } };
+  a.unlockAll = true;
+  return { v: 2, activeId: "k2", profiles: [a, newProfile("k2", "Test Kid B", "starter", "turtle")] };
+}
+
+describe("backup", () => {
+  it("round-trips a backup file", () => {
+    const file = makeBackup(sample(), new Date("2026-12-13T09:00:00Z"));
+    expect(file.kind).toBe(BACKUP_KIND);
+    const res = parseBackupText(JSON.stringify(file));
+    expect(res).toEqual({ ok: true, state: sample() });
+  });
+
+  it("names the file by local date", () => {
+    expect(backupFilename(new Date(2026, 11, 3))).toBe("opening-quest-backup-2026-12-03.json");
+  });
+
+  it("accepts a bare profiles state and migrates a v1 one", () => {
+    const res = parseBackup({ v: 1, activeId: "p1", profiles: [{ id: "p1", name: "Test Kid A", xp: 40, nodes: {} }] });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.state.v).toBe(2);
+    expect(res.state.profiles[0]).toMatchObject({ name: "Test Kid A", xp: 40, level: "starter", missed: [], cards: {}, unlockAll: false });
+  });
+
+  it("refuses things that aren't our backups", () => {
+    expect(parseBackupText("not json").ok).toBe(false);
+    expect(parseBackup(null).ok).toBe(false);
+    expect(parseBackup([1, 2]).ok).toBe(false);
+    expect(parseBackup({ version: 1, levels: {} }).ok).toBe(false); // another app's progress file
+    expect(parseBackup({ kind: "something-else", version: 1, data: sample() }).ok).toBe(false);
+    expect(parseBackup({ kind: BACKUP_KIND, version: 99, data: sample() }).ok).toBe(false);
+    expect(parseBackup({ v: 3, profiles: sample().profiles }).ok).toBe(false);
+    expect(parseBackup({ v: 2, activeId: "x", profiles: [] }).ok).toBe(false);
+  });
+
+  it("refuses damaged or duplicate profiles", () => {
+    expect(parseBackup({ v: 2, profiles: [{ name: "Test Kid A" }] }).ok).toBe(false);
+    expect(parseBackup({ v: 2, profiles: [{ id: "k1", name: 7 }] }).ok).toBe(false);
+    expect(parseBackup({ v: 2, profiles: [{ id: "k1", name: "Test Kid A" }, { id: "k1", name: "Test Kid B" }] }).ok).toBe(false);
+  });
+
+  it("drops broken fields instead of trusting them", () => {
+    const res = parseBackup({
+      v: 2,
+      activeId: "missing",
+      profiles: [
+        {
+          id: "k1",
+          name: "Test Kid A",
+          level: "grandmaster",
+          xp: "lots",
+          days: ["2026-12-01", "yesterday"],
+          nodes: { a: { completed: true, bestStars: 9, crown: "platinum", plays: -2 }, b: "bad" },
+          missed: [{ id: "m1", fen: "not a fen", kind: "blunder", playedSan: "e4" }, { id: "m2", fen: after("e4"), kind: "nonsense", playedSan: "e5" }],
+          cards: { c: { fen: "nope", fsrs: {} } },
+          recentBoss: [3, "x", 7],
+          unlockAll: "yes",
+        },
+      ],
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.state.activeId).toBe("k1");
+    expect(res.state.profiles[0]).toMatchObject({
+      level: "starter",
+      xp: 0,
+      days: ["2026-12-01"],
+      nodes: { a: { completed: true, bestStars: 3, crown: "none", plays: 0 } },
+      missed: [],
+      cards: {},
+      recentBoss: [3],
+      unlockAll: false,
+    });
+  });
+});
