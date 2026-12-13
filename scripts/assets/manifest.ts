@@ -14,7 +14,8 @@ import { spokenText, voiceKey } from "../../src/audio/voiceKey.ts";
 import { loadPlugins } from "../lib/plugins.ts";
 import { COACH_DIRECTION, COACH_DIRECTION_SHORT, COACH_VOICE, STYLE_PRIMER, type ModelKey } from "./config.ts";
 import { sayable } from "./sayable.ts";
-import { CREST_ART, MASCOT_SAMPLES } from "./artSpecs.ts";
+import { existsSync } from "node:fs";
+import { COACH_POSE_REFS, COACH_POSES, COACH_SHEET, COACH_SHEET_REFS, CREST_ART, MASCOT_SAMPLES } from "./artSpecs.ts";
 
 export type Asset =
   | {
@@ -106,5 +107,20 @@ export async function buildManifest(): Promise<Asset[]> {
     size: "1K" as const,
     label: `Mascot sample: ${a.id}`,
   }));
-  return [...samples, ...lines, ...art, ...crests, ...mascots];
+  // The coach sheet isn't shipped; once approved it's copied to refs/coach-sheet.jpg and the poses draw from it.
+  const sheet: Asset = { id: `coach/${COACH_SHEET.id}`, kind: "image", model: "imagePro", prompt: `${STYLE_PRIMER}\n\n${COACH_SHEET.prompt}`, aspect: "16:9", size: "2K", refs: COACH_SHEET_REFS, label: "Coach character sheet" };
+  const poses: Asset[] = COACH_POSE_REFS.every((r) => existsSync(r))
+    ? COACH_POSES.map((a) => ({
+        id: `art/${a.id}`,
+        kind: "image" as const,
+        model: "imagePro" as const,
+        prompt: onMagenta(a.prompt),
+        aspect: "1:1",
+        size: "1K" as const,
+        refs: COACH_POSE_REFS,
+        label: `Coach pose: ${a.id}`,
+        out: { name: a.id, widths: [160, 320], key: true },
+      }))
+    : [];
+  return [...samples, ...lines, ...art, ...crests, ...mascots, sheet, ...poses];
 }

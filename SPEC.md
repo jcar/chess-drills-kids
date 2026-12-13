@@ -326,3 +326,7 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   which move to a later lesson; …e6-first stays an undo where the engine says it costs; blueprints
   keep ending castled; recipe cards were too busy, so each card is now small boards of at most five
   moves, with castling on its own board.
+- 2026-12-13 (art): the parent chose the Knight-Bot coach mascot. A character sheet (scripts/assets/refs,
+  not shipped) is the reference for five poses (happy, cheer, think, point, oops), picked from the
+  lesson state. World badges and 8 kid crests replace the icon tiles, which stay as the fallback.
+  The pipeline gained reference images (from ../chess-club).

@@ -18,6 +18,9 @@ import { speak, stopSpeaking } from "../audio/VoiceCoach.ts";
 import { sfx } from "../audio/SoundEngine.ts";
 import { LEVELS, type Level } from "./levels.ts";
 
+/** Which coach pose to show beside the voice. */
+export type CoachMood = "happy" | "cheer" | "think" | "oops";
+
 export type Phase = "blueprint" | "guided" | "recall" | "boss" | "boss-result" | "free" | "game-over" | "real-board";
 
 export interface StarResult {
@@ -61,6 +64,8 @@ export interface LessonState {
   persona: Persona;
   level: Level;
   levelChange: "up" | "down" | null;
+  /** The coach's reaction to the last graded move. */
+  mood: CoachMood;
   /** The real-board walkthrough: next step and how many kid moves it has. */
   realBoard: { step: number; total: number; done: boolean } | null;
 }
@@ -132,6 +137,7 @@ export class LessonController {
       streak: 0,
       xp: 0,
       blunders: 0,
+      mood: "happy",
       meterCp: 0,
       threat: null,
       hunt: null,
@@ -311,7 +317,8 @@ export class LessonController {
       if (g.verdict !== "slip") sfx.retry();
     }
     if (stage === "boss" && g.serious) blunders += 1;
-    this.set({ shapes: g.shapes, streak, xp, blunders });
+    const mood: CoachMood = good ? "cheer" : g.serious || MISS_KINDS[g.verdict] ? "oops" : g.verdict === "okay" ? "happy" : "think";
+    this.set({ shapes: g.shapes, streak, xp, blunders, mood });
 
     const kind = MISS_KINDS[g.verdict];
     if (kind && !g.aborted) {

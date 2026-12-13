@@ -33,3 +33,21 @@ export const MASCOT_SAMPLES: ArtSpec[] = [
       "A small friendly dragon hatchling with gold and emerald scales, tiny wings, perched happily on top of a stone castle rook, pointing forward like a coach cheering on a player. Full body, three-quarter view.",
   },
 ];
+
+/** The chosen coach (parent's pick, 2026-12-13): Knight-Bot. The sheet fixes its look; poses use it as a reference. */
+export const COACH_SHEET: ArtSpec = {
+  id: "coach.sheet",
+  prompt:
+    "A clean character concept sheet of the robot in the reference image: a friendly little robot shaped like a chess knight, slate-grey armour with emerald panels and gold trim, glowing emerald visor eyes, a gold coach's whistle on a blue lanyard, a round chess-piece base instead of legs. Keep its identity exactly. Show: a front view, a three-quarter view, and four expression heads (happy, thinking, surprised, cheering). Plain light-grey background, no props, no text or labels.",
+};
+export const COACH_SHEET_REFS = ["scripts/assets/refs/knight-bot-concept.jpg"];
+
+/** Poses shown beside the coach's voice. The sheet (once approved, in refs/) is the reference. */
+export const COACH_POSES: ArtSpec[] = [
+  { id: "coach.happy", prompt: "The robot from the reference sheet, smiling with its visor eyes curved happily, giving a thumbs-up. Full body, three-quarter view." },
+  { id: "coach.cheer", prompt: "The robot from the reference sheet cheering with both arms raised high, little gold sparkles around it, visor eyes wide with joy. Full body." },
+  { id: "coach.think", prompt: "The robot from the reference sheet thinking, one hand on its chin, visor eyes looking up, a small glowing question mark shape made of light beside its head (not a letter, just a curved glow). Full body." },
+  { id: "coach.point", prompt: "The robot from the reference sheet pointing forward and slightly to the side with one arm, encouraging, like a coach saying look there. Exactly like the sheet: NO legs, its body rests on the round chess-piece base. Full body, three-quarter view." },
+  { id: "coach.oops", prompt: "The robot from the reference sheet with a gentle surprised oops face, one hand on its helmet, kind and not scary. Full body." },
+];
+export const COACH_POSE_REFS = ["scripts/assets/refs/coach-sheet.jpg"];

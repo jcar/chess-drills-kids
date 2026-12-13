@@ -13,6 +13,7 @@ import { replayLast, useSpeaking } from "../../audio/VoiceCoach.ts";
 import { settingsStore, useLocalStore } from "../../store/localStore.ts";
 import { activeProfile, addXp, recordMissed, recordNodeResult, recordPlayDay, recordThreatSpot } from "../../store/useProfileStore.ts";
 import { ChessgroundBoard } from "../board/ChessgroundBoard.tsx";
+import { ArtImage } from "../ArtImage.tsx";
 import { AdvantageMeter } from "./AdvantageMeter.tsx";
 import { rngFromUrl } from "../../game/rng.ts";
 
@@ -79,6 +80,8 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
 
   const stageIndex = STAGES.findIndex((st) => st.phase.includes(s.phase));
   const playing = ["guided", "recall", "boss", "free"].includes(s.phase);
+  // Knight-Bot's pose: point at a prompt, "oops" at an undo offer, cheer good results, else the last move's mood.
+  const pose = s.threat || s.hunt || s.phase === "real-board" ? "point" : s.offer ? "oops" : s.phase === "boss-result" || s.phase === "game-over" ? (s.stars && s.stars.total >= 2) || s.outcome === "won" ? "cheer" : "happy" : s.mood;
   const HuntIcon = s.hunt?.kind === "mate" ? Crown : s.hunt?.kind === "recapture" ? RotateCcw : Gift;
   const kid = ctl.kidColor;
   const accent = { emerald: "bg-emerald-500", amber: "bg-amber-500", sapphire: "bg-blue-500", crimson: "bg-rose-600" }[plugin.accentTheme];
@@ -120,7 +123,9 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
           <button className="btn grid h-[60px] w-[60px] place-items-center bg-slate-700" onClick={onExit} aria-label="back to map">
             <X size={30} />
           </button>
-          <div className="flex-1" />
+          <button className="flex flex-1 justify-center landscape:invisible" onClick={replayLast} aria-label="coach, say it again" data-mood={pose}>
+            <ArtImage name={`coach.${pose}`} size={84} className={`-my-3 drop-shadow-xl transition-transform duration-200 ${speaking ? "scale-110" : ""}`} fallback={<span />} />
+          </button>
           <button className={`btn grid h-[60px] w-[60px] place-items-center ${speaking ? "bg-sky-500" : "bg-sky-700"}`} onClick={replayLast} aria-label="say it again">
             <Volume2 size={30} />
           </button>
@@ -147,6 +152,11 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
             <span className="text-2xl font-black">{multiplier(s.streak)}×</span>
           </div>
         </div>
+
+        {/* Landscape has room for a bigger coach. */}
+        <button className="hidden justify-center landscape:flex" onClick={replayLast} aria-label="coach, say it again" tabIndex={-1}>
+          <ArtImage name={`coach.${pose}`} size={150} className={`drop-shadow-xl transition-transform duration-200 ${speaking ? "scale-110" : ""}`} fallback={<span />} />
+        </button>
 
         {(s.phase === "boss" || s.phase === "free" || s.phase === "boss-result") && <AdvantageMeter cp={s.meterCp} kidColor={kid} />}
 
