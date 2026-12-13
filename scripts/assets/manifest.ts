@@ -14,6 +14,7 @@ import { spokenText, voiceKey } from "../../src/audio/voiceKey.ts";
 import { loadPlugins } from "../lib/plugins.ts";
 import { COACH_DIRECTION, COACH_DIRECTION_SHORT, COACH_VOICE, STYLE_PRIMER, type ModelKey } from "./config.ts";
 import { sayable } from "./sayable.ts";
+import { CREST_ART, MASCOT_SAMPLES } from "./artSpecs.ts";
 
 export type Asset =
   | {
@@ -24,6 +25,8 @@ export type Asset =
       aspect?: string;
       size?: "1K" | "2K" | "4K";
       variants?: number;
+      /** Reference images (repo paths), e.g. the chosen mascot's sheet. Their contents are part of the cache key. */
+      refs?: string[];
       label: string;
       /** Ship it: `npm run assets:build` writes public/art/<name>-<width>.webp for each width. */
       out?: { name: string; widths: number[]; key?: boolean };
@@ -82,5 +85,26 @@ export async function buildManifest(): Promise<Asset[]> {
       out: { name: a.id, widths: [160, 320], key: true },
     })),
   );
-  return [...samples, ...lines, ...art];
+  const onMagenta = (prompt: string) => `${STYLE_PRIMER}\n\n${prompt}\n\nCentered on a flat pure magenta (#FF00FF) background, nothing else in frame.`;
+  const crests: Asset[] = CREST_ART.map((a) => ({
+    id: `art/${a.id}`,
+    kind: "image" as const,
+    model: "imageFast" as const,
+    prompt: onMagenta(a.prompt),
+    aspect: "1:1",
+    size: "1K" as const,
+    label: `Crest: ${a.id}`,
+    out: { name: a.id, widths: [96, 192], key: true },
+  }));
+  // Mascot auditions: not shipped (no `out`). The chosen one is added as art/coach.
+  const mascots: Asset[] = MASCOT_SAMPLES.map((a) => ({
+    id: `mascot-sample/${a.id}`,
+    kind: "image" as const,
+    model: "imagePro" as const,
+    prompt: onMagenta(a.prompt),
+    aspect: "1:1",
+    size: "1K" as const,
+    label: `Mascot sample: ${a.id}`,
+  }));
+  return [...samples, ...lines, ...art, ...crests, ...mascots];
 }

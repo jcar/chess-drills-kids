@@ -1,6 +1,7 @@
 // Home: one card per installed opening (all open from day 1, since the kids
 // play both colours every tournament), each with its winding lesson path.
 
+import { ArtImage } from "../ArtImage.tsx";
 import { Castle, Crown, Lock, Shield, Star, Swords, type LucideIcon } from "lucide-react";
 import { PLUGINS } from "../../plugins/registry.ts";
 import type { OpeningPlugin } from "../../plugins/types.ts";
@@ -46,9 +47,16 @@ export function WorldSelector({ onOpen }: { onOpen: (nodeId: string) => void }) 
           return (
             <section key={plugin.id} className={`rounded-3xl bg-gradient-to-b ${a.grad} to-slate-900/60 p-5 ring-1 ring-white/10`}>
               <button className="flex w-full items-center gap-4 text-left" onClick={() => void speak(plugin.introVoice)}>
-                <div className={`grid h-20 w-20 shrink-0 place-items-center rounded-2xl ${a.bg} shadow-lg`}>
-                  <Icon size={44} />
-                </div>
+                <ArtImage
+                  name={plugin.assets.badge.id}
+                  size={88}
+                  className="shrink-0 drop-shadow-xl"
+                  fallback={
+                    <div className={`grid h-20 w-20 shrink-0 place-items-center rounded-2xl ${a.bg} shadow-lg`}>
+                      <Icon size={44} />
+                    </div>
+                  }
+                />
                 <div>
                   <div className="text-2xl font-black">{plugin.title}</div>
                   <div className="mt-1 inline-flex items-center gap-2 rounded-full bg-black/30 px-3 py-1 text-base font-bold">

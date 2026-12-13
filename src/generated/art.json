@@ -1,1 +1,82 @@
-{}
+{
+  "london-system.badge": {
+    "w": 644,
+    "h": 636,
+    "widths": [
+      160,
+      320
+    ]
+  },
+  "caro-kann.badge": {
+    "w": 908,
+    "h": 908,
+    "widths": [
+      160,
+      320
+    ]
+  },
+  "crest.rocket": {
+    "w": 796,
+    "h": 797,
+    "widths": [
+      96,
+      192
+    ]
+  },
+  "crest.cat": {
+    "w": 858,
+    "h": 863,
+    "widths": [
+      96,
+      192
+    ]
+  },
+  "crest.turtle": {
+    "w": 876,
+    "h": 879,
+    "widths": [
+      96,
+      192
+    ]
+  },
+  "crest.rabbit": {
+    "w": 822,
+    "h": 823,
+    "widths": [
+      96,
+      192
+    ]
+  },
+  "crest.bird": {
+    "w": 876,
+    "h": 876,
+    "widths": [
+      96,
+      192
+    ]
+  },
+  "crest.fish": {
+    "w": 850,
+    "h": 850,
+    "widths": [
+      96,
+      192
+    ]
+  },
+  "crest.zap": {
+    "w": 950,
+    "h": 964,
+    "widths": [
+      96,
+      192
+    ]
+  },
+  "crest.dog": {
+    "w": 805,
+    "h": 803,
+    "widths": [
+      96,
+      192
+    ]
+  }
+}

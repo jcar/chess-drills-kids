@@ -36,7 +36,8 @@ interface Job {
 function jobs(asset: Asset): Job[] {
   const n = asset.kind === "image" ? (asset.variants ?? 1) : 1;
   // The label is for people; changing it shouldn't regenerate anything.
-  const settings = { ...asset, label: undefined };
+  // A reference image counts by its contents, not its path (ported from ../chess-club).
+  const settings = { ...asset, label: undefined, refs: asset.kind === "image" && asset.refs ? asset.refs.map((r) => createHash("sha256").update(readFileSync(r)).digest("hex")) : undefined };
   return Array.from({ length: n }, (_, i) => {
     const hash = createHash("sha256")
       .update(JSON.stringify({ ...settings, model: MODELS[asset.model], variant: i }))
@@ -62,7 +63,10 @@ let extraCost = 0;
 async function make(j: Job): Promise<Blob> {
   const a = j.asset;
   const model = MODELS[a.model];
-  if (a.kind === "image") return image(model, a.prompt, { aspect: a.aspect, size: a.size });
+  if (a.kind === "image") {
+    const refs = (a.refs ?? []).map((r) => ({ mimeType: r.endsWith(".png") ? "image/png" : r.endsWith(".webp") ? "image/webp" : "image/jpeg", data: readFileSync(r) }));
+    return image(model, a.prompt, { aspect: a.aspect, size: a.size, refs });
+  }
   if (!a.say) return speech(model, a.text, a.voice);
   for (let attempt = 1; ; attempt++) {
     const clip = await speech(model, a.text, a.voice);
