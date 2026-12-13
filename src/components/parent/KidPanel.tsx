@@ -1,0 +1,194 @@
+// Everything a parent sets or checks for one kid.
+
+import { Crown, Star, Timer, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { LEVELS } from "../../game/levels.ts";
+import { PLUGINS } from "../../plugins/registry.ts";
+import {
+  CREST_IDS,
+  MAX_NAME_LENGTH,
+  removeProfile,
+  renameProfile,
+  setCrest,
+  setLevel,
+  setUnlockAll,
+  switchProfile,
+  type Crown as CrownKind,
+  type Profile,
+} from "../../store/useProfileStore.ts";
+import { CrestBadge } from "../profile/CrestBadge.tsx";
+import { CRESTS } from "../profile/crests.ts";
+import { LEVEL_ORDER, levelBlurb, shortDate } from "./labels.ts";
+import { MissedPositions } from "./MissedPositions.tsx";
+import { Section, Toggle, type ConfirmRequest } from "./ui.tsx";
+
+const CROWN_COLOR: Record<CrownKind, string> = { none: "text-slate-700", bronze: "text-orange-400", silver: "text-slate-200", gold: "text-amber-300" };
+
+export function KidPanel({
+  profile,
+  canRemove,
+  ask,
+  onTournamentWarmup,
+}: {
+  profile: Profile;
+  canRemove: boolean;
+  ask: (r: ConfirmRequest) => void;
+  onTournamentWarmup?: () => void;
+}) {
+  const [draft, setDraft] = useState(profile.name);
+  const dirty = draft.trim() !== profile.name;
+  const nodesDone = Object.values(profile.nodes).filter((n) => n.completed).length;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <Section title="Name and crest" testId="kid-identity">
+        <form
+          className="flex flex-wrap items-center gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (renameProfile(profile.id, draft)) setDraft(draft.trim());
+          }}
+        >
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            maxLength={MAX_NAME_LENGTH}
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="Name"
+            className="h-[60px] min-w-0 flex-1 rounded-2xl bg-slate-800 px-4 text-xl font-bold select-text ring-2 ring-white/10 focus:ring-amber-300 focus:outline-none"
+            data-testid="rename-input"
+          />
+          <button type="submit" className="btn bg-emerald-600 px-6 disabled:opacity-40" disabled={!dirty || !draft.trim()}>
+            Save name
+          </button>
+        </form>
+        <div className="mt-4 flex flex-wrap gap-3" role="radiogroup" aria-label="Crest">
+          {CREST_IDS.map((c) => {
+            const on = profile.crest === c;
+            return (
+              <button
+                key={c}
+                role="radio"
+                aria-checked={on}
+                aria-label={`Crest ${CRESTS[c].label}`}
+                onClick={() => setCrest(profile.id, c)}
+                className={`grid h-[76px] w-[76px] place-items-center rounded-2xl ${on ? "bg-white/15 ring-4 ring-amber-300" : "bg-slate-800/70"}`}
+              >
+                <CrestBadge crest={c} size={56} />
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+
+      <Section title="Level" testId="kid-level">
+        <div className="grid gap-3 md:grid-cols-2" role="radiogroup" aria-label="Level">
+          {LEVEL_ORDER.map((lv) => {
+            const on = profile.level === lv;
+            return (
+              <button
+                key={lv}
+                role="radio"
+                aria-checked={on}
+                onClick={() => setLevel(profile.id, lv)}
+                className={`min-h-[60px] rounded-2xl px-4 py-3 text-left ${on ? "bg-emerald-700/60 ring-4 ring-emerald-400" : "bg-slate-800/70"}`}
+              >
+                <span className="flex items-center gap-2 text-lg font-black">
+                  {LEVELS[lv].label}
+                  {on && <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-xs font-bold">Current</span>}
+                </span>
+                <span className="mt-1 block text-sm text-slate-300">{levelBlurb(LEVELS[lv])}.</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-3 text-sm text-slate-400">
+          {profile.name} is on <b className="text-slate-200">{LEVELS[profile.level].label}</b> now. The app moves a kid up after three strong boss games and back down after three rough ones,
+          so this can change on its own.
+          {profile.recentBoss.length > 0 && ` Recent boss stars: ${profile.recentBoss.join(", ")}.`}
+        </p>
+      </Section>
+
+      <Section title="Lessons and warm-up">
+        <div className="flex flex-col gap-3">
+          <Toggle
+            label="Unlock everything"
+            hint="Every lesson open, not just the next one in each world."
+            on={profile.unlockAll}
+            onChange={(on) => setUnlockAll(profile.id, on)}
+            testId="unlock-all"
+          />
+          <button
+            className="btn flex items-center justify-center gap-2 bg-amber-500 px-5 text-lg text-slate-950 disabled:opacity-40"
+            disabled={!onTournamentWarmup}
+            onClick={() => {
+              switchProfile(profile.id);
+              onTournamentWarmup?.();
+            }}
+            data-testid="tournament-warmup"
+          >
+            <Timer size={24} /> Tournament warm-up for {profile.name} (3 minutes){onTournamentWarmup ? "" : ": coming soon"}
+          </button>
+        </div>
+      </Section>
+
+      <Section title="Progress" testId="kid-progress">
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label="XP" value={profile.xp} />
+          <Stat label="Days played" value={profile.days.length} />
+          <Stat label="Last played" value={profile.days.at(-1) ? shortDate(`${profile.days.at(-1)}T12:00:00`) : "Not yet"} />
+          <Stat label="Lessons done" value={nodesDone} />
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          {PLUGINS.map((plugin) => (
+            <div key={plugin.id}>
+              <h3 className="mb-2 text-lg font-black">{plugin.title}</h3>
+              <ol className="flex flex-col gap-1">
+                {plugin.nodes.map((node, i) => {
+                  const n = profile.nodes[node.id];
+                  return (
+                    <li key={node.id} className="flex items-center gap-3 rounded-xl bg-slate-800/60 px-3 py-2">
+                      <span className="w-6 text-right font-bold text-slate-400">{i + 1}</span>
+                      <span className="min-w-0 flex-1 truncate">{node.title}</span>
+                      <Crown size={20} className={`${CROWN_COLOR[n?.crown ?? "none"]} ${n && n.crown !== "none" ? "fill-current" : ""}`} aria-label={`crown: ${n?.crown ?? "none"}`} />
+                      <span className="flex" aria-label={`${n?.bestStars ?? 0} stars`}>
+                        {[1, 2, 3].map((s) => (
+                          <Star key={s} size={16} className={s <= (n?.bestStars ?? 0) ? "fill-amber-400 text-amber-400" : "text-slate-600"} />
+                        ))}
+                      </span>
+                      <span className="w-14 text-right text-sm text-slate-400">{n ? `${n.plays} play${n.plays === 1 ? "" : "s"}` : "-"}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <MissedPositions profile={profile} ask={ask} />
+
+      {canRemove && (
+        <button
+          className="btn flex items-center justify-center gap-2 self-start bg-rose-700 px-5"
+          onClick={() =>
+            ask({ text: `Remove ${profile.name} and all of their progress from this iPad? Save a backup first if you might want it back.`, yes: "Remove", danger: true, onYes: () => removeProfile(profile.id) })
+          }
+          data-testid="remove-profile"
+        >
+          <Trash2 size={20} /> Remove {profile.name}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div className="rounded-2xl bg-slate-800/70 px-4 py-3">
+      <div className="text-sm text-slate-400">{label}</div>
+      <div className="text-2xl font-black">{value}</div>
+    </div>
+  );
+}
