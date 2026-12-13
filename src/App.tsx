@@ -18,6 +18,8 @@ export default function App() {
   useEffect(() => primeAudioOnFirstTap(), []);
   // Grown-up screens (#parent, #print). The gate is passed once per visit.
   const parentRoute = useParentRoute();
+  // "Play today" and the parent area's Tournament Warm-up (components/session/nav.ts).
+  const session = useSessionNav();
   const [gatePassed, setGatePassed] = useState(false);
   // Left by any route (e.g. browser back): ask again next time.
   if (!parentRoute && gatePassed) setGatePassed(false);
@@ -37,8 +39,6 @@ export default function App() {
       />
     );
   }
-  // "Play today" and the parent area's Tournament Warm-up (components/session/nav.ts).
-  const session = useSessionNav();
   if (session?.view === "today") return <DailySession key={session.startedAt} warmup={session.warmup} startXp={session.startXp} onExit={closeSession} />;
   if (session?.view === "tournament") return <TournamentWarmup key={session.startedAt} onExit={closeSession} />;
 

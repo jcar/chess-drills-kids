@@ -59,7 +59,7 @@ export const SESSION = {
   start: line("session.start", "Let's play! First, a quick warm-up."),
   pickWorld: line("session.pick-world", "Lesson time! Tap a big picture to pick your world."),
   done: line("session.done", "Great practice today! See you next time!"),
-  tournament: line("session.tournament", "Tournament warm-up! Find free pieces and remember your plans."),
+  tournament: line("session.tournament", "Tournament warm-up time! Find the free pieces!"),
   tournamentDone: line("session.tournament-done", "You're warmed up! Go play great chess!"),
 } as const;
 
