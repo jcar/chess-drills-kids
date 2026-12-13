@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import london, { DRILLS } from "../index.ts";
 import { LINES, calm, e3BeforeBishop, hintSan, isLondonMove, nc3BlocksPyramid } from "../predicates.ts";
 import { pluginLines } from "../../../validate.ts";
+import { branchBonuses } from "../../../../engine/KidBotAdapter.ts";
 import { after, sanList } from "../../../../chess/position.ts";
 import type { OpeningNode } from "../../../types.ts";
 
@@ -79,6 +80,14 @@ describe("praise", () => {
     expect(praise("chaos-punisher", "d4 e5 dxe5 Bb4+", "c3")).toEqual(LINES.blockPawn);
     expect(praise("chaos-punisher", "d4 e5 dxe5 Qh4", "Nf3")).toEqual(LINES.queenKick);
     expect(praise("london-boss-arena", "d4 d5 Bf4 Nf6 e3 e6 Nf3 Be7 Bd3 O-O", "O-O")).toEqual(LINES.castle);
+    const raid = "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+";
+    expect(praise("queen-raid-masters", raid, "Bd2")).toEqual(LINES.raidBlock);
+    expect(praise("queen-raid-masters", `${raid} Bd2 Qxb2`, "Nc3")).toEqual(LINES.raidKnightOut);
+    expect(praise("queen-raid-masters", `${raid} Bd2 Qxb2 Nc3 Bb4`, "Rb1")).toEqual(LINES.raidRookChase);
+    expect(praise("queen-raid-masters", `${raid} Bd2 Qxb2 Nc3 Bb4 Rb1 Qa3`, "Nd5")).toEqual(LINES.raidKnightJump);
+    expect(praise("queen-raid-masters", `${raid} Bd2 Qxb2 Nc3 Nb4`, "Nd4")).toEqual(LINES.raidKnightGuard);
+    expect(praise("queen-raid-masters", "d4 e6 Bf4 Qf6", "Bxc7")).toEqual(LINES.raidFreePawn);
+    expect(praise("queen-raid-masters", "d4 e6 Bf4 Qh4 Bxc7 d6", "Nf3")).toEqual(LINES.queenKick);
   });
 
   it("every line praise or a habit can say is in the node's lines (so it gets recorded)", () => {
@@ -158,10 +167,74 @@ describe("plugin extras", () => {
   });
 
   it("boss settings: scholastic in the early nodes, every persona in the arena", () => {
+    expect(node("queen-raid-masters").bossPersonas).toEqual(["queen-rusher", "scholastic", "tournament-challenger"]);
+    expect(node("queen-raid-masters").bossMoves).toBe(12);
     expect(node("escape-the-gate").bossPersonas).toContain("scholastic");
     expect(node("chaos-punisher").bossPersonas).toEqual(expect.arrayContaining(["queen-rusher", "scholastic"]));
     expect(new Set(node("london-boss-arena").bossPersonas).size).toBe(5);
     expect(node("london-boss-arena").kind).toBe("boss");
     expect(node("london-boss-arena").bossMoves).toBe(14);
+  });
+});
+
+describe("queen raids: out of 1.4, taught in 1.6 (parent's decision, SPEC §12)", () => {
+  const raidLine = "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Nc3 Bb4 Rb1 Qa3";
+  const RAID_MOVES = ["Qb4+", "Qf6", "Qh4"];
+
+  it("1.4 no longer teaches the queen check defence or Bxc7, and its bot steers away from them", () => {
+    const chaos = node("chaos-punisher");
+    for (const line of [...chaos.engineCheckedLines, ...chaos.reviewDrills!]) {
+      expect(line, line).not.toMatch(/Qb4\+|Bxc7/);
+    }
+    // (…Qh4 after 1…e5 2.dxe5 stays: chasing it with the knight is a 1.4 topic.)
+    for (const b of chaos.opponentBranchBiases!) {
+      const raids = b.at.startsWith("d4 e6") ? RAID_MOVES : ["Qb4+"];
+      for (const san of raids) expect(b.bonusesCp[san] ?? 0, `${b.at} ${san}`).toBeLessThanOrEqual(0);
+    }
+    for (const at of ["d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4", "d4 e5 dxe5 Qe7 Bf4"]) {
+      expect(branchBonuses(chaos, after(at))["Qb4+"]).toBeLessThan(0);
+    }
+    expect(branchBonuses(chaos, after("d4 e6 Bf4"))).toMatchObject({ Qf6: expect.any(Number), Qh4: expect.any(Number) });
+    expect(branchBonuses(chaos, after("d4 e6 Bf4")).Qf6).toBeLessThan(0);
+    expect(branchBonuses(chaos, after("d4"))).not.toHaveProperty("e6");
+  });
+
+  it("1.6 comes after the boss arena, so it unlocks later", () => {
+    const raid = node("queen-raid-masters");
+    expect(raid.order).toBe(6);
+    expect(raid.kind).toBe("tactics");
+    expect(raid.order).toBeGreaterThan(node("london-boss-arena").order);
+    expect(london.nodes.at(-1)!.id).toBe(raid.id);
+  });
+
+  it("1.6's bot is steered into both raids: its biggest bonus at each step is the raid move", () => {
+    const raid = node("queen-raid-masters");
+    for (const line of [raidLine, "d4 e6 Bf4 Qf6", "d4 e6 Bf4 Qh4"]) {
+      const sans = sanList(line);
+      sans.forEach((san, i) => {
+        if (i % 2 === 0) return; // the kid's moves
+        const bonuses = branchBonuses(raid, after(sans.slice(0, i).join(" ")));
+        if (line === raidLine && san === "Qa3") return; // the queen's only square
+        const best = Math.max(...Object.values(bonuses));
+        expect(bonuses[san], `${line}: ${san}`).toBeGreaterThanOrEqual(Math.min(best, 150));
+      });
+    }
+  });
+
+  it("1.6's hint arrows follow its whole blueprint, castling included", () => {
+    const raid = node("queen-raid-masters");
+    const g = new Chess(raid.startingFen);
+    for (const { moveSan } of raid.blueprintSteps) {
+      if (g.turn() === "w") expect(hintSan(g, raid.guidedHintShapes!(new Chess(g.fen()))), g.fen()).toBe(moveSan);
+      g.move(moveSan);
+    }
+  });
+
+  it("1.6's goal: castled with no material lost after the raid", () => {
+    const raid = node("queen-raid-masters");
+    const moves = raid.blueprintSteps.map((s) => s.moveSan);
+    expect(raid.evaluateStructure(new Chess(after(moves.join(" "))), moves).achieved).toBe(true);
+    const grabbed = `${raidLine} e3 Qxa2 Be2 Nf6 O-O`;
+    expect(raid.evaluateStructure(new Chess(after(grabbed)), sanList(grabbed)).achieved).toBe(false);
   });
 });

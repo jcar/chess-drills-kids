@@ -14,16 +14,20 @@ import {
   HIDEOUT_PLAN,
   LINES,
   PYRAMID_PLAN,
+  RAID_LINES,
   e3BeforeBishop,
   gateHints,
   habits,
   isChaosMove,
   isLondonMove,
+  isRaidMove,
   londonHints,
   londonPraise,
   londonStructure,
   nc3BlocksPyramid,
   praiseLines,
+  raidHints,
+  raidPraise,
   type PraiseIdea,
 } from "./predicates.ts";
 
@@ -266,24 +270,21 @@ const bishopHideoutCastle: OpeningNode = {
 //  • 1…e5 2.dxe5 wins a pawn, but then the London autopilot (e3) is a mistake in
 //    several lines (−0.7 to −1 pawn): develop the knights, guard the extra pawn, chase
 //    the queen. Against 3…Qe7 the knight to c3 is too slow (−0.6); the bishop guards.
-//  • 4.Bf4 Qb4+: only the bishop block (Bd2) is good; c3 or the knight block drops the
-//    f4 bishop to the queen. If the queen then grabs the side pawn: knight to c3, and
-//    after …Bb4 the rook chases the queen (both only-moves).
-//  • Early queen raids (1…e6 2.Bf4 Qf6/Qh4): the c7 pawn is free (Bxc7, best by a pawn);
-//    the usual e3 is about a pawn worse there.
 //  • Early …Qb6 before our side pawn moves: knight to c3, and if the queen grabs the
 //    pawn, the d5 pawn is free. Guarding with the queen (Qc1) loses most of a pawn here.
+// The …Qb4+ queen check and Bxc7 against early queen raids are too hard for the
+// youngest; they moved to 1.6 (SPEC §12). The bot here is steered away from them:
+// negative bonuses make those queen moves rare (the queen-rusher used to play …Qb4+
+// there nine times in ten; now about one in thirty).
 
 const CHAOS_IDEAS: PraiseIdea[] = ["free", "queen-kick", "block", "recapture", "escape", "guard", "bishop-first", "knights", "castle"];
 const CHAOS_DRILLS: Drill[] = [
   ["d4 e5", "dxe5"],
   ["d4 e5 dxe5 Bb4+", "c3"],
   ["d4 e5 dxe5 Qh4", "Nf3"],
-  ["d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+", "Bd2"],
-  ["d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2", "Nc3"],
+  ["d4 e5 dxe5 Nc6", "Nf3"],
   ["d4 d5 Bf4 c5 e3 Qb6", "Nc3"],
   ["d4 d5 Bf4 c5 e3 Qb6 Nc3 Qxb2", "Nxd5"],
-  ["d4 e6 Bf4 Qf6", "Bxc7"],
 ];
 
 const chaosPunisher: OpeningNode = {
@@ -307,11 +308,13 @@ const chaosPunisher: OpeningNode = {
   recallPrompt: v("chaos.recall", "No hints now. Punish their wild moves!"),
   stageMoves: { guided: 5, recall: 6 },
   opponentBranchBiases: [
-    { at: "d4", bonusesCp: { e5: 220, e6: 70 } },
+    { at: "d4", bonusesCp: { e5: 220 } },
     { at: "d4 e5 dxe5", bonusesCp: { "Bb4+": 90, Qh4: 70, Qe7: 50, Nc6: 30 } },
-    { at: "d4 e5 dxe5 Nc6 Nf3", bonusesCp: { Qe7: 90, "Bb4+": 50 } },
-    { at: "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4", bonusesCp: { "Qb4+": 150 } },
-    { at: "d4 e6 Bf4", bonusesCp: { Qf6: 90, Qh4: 80, "Bb4+": 50 } },
+    { at: "d4 e5 dxe5 Nc6 Nf3", bonusesCp: { "Bb4+": 90 } },
+    // Away from the 1.6 raids (negative = a penalty).
+    { at: "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4", bonusesCp: { "Qb4+": -450 } },
+    { at: "d4 e5 dxe5 Qe7 Bf4", bonusesCp: { "Qb4+": -450, Qh4: -300 } },
+    { at: "d4 e6 Bf4", bonusesCp: { "Bb4+": 80, Qf6: -300, Qh4: -300 } },
     { at: "d4 d5 Bf4", bonusesCp: { c5: 90 } },
     { at: "d4 d5 Bf4 c5 e3", bonusesCp: { Qb6: 160 } },
   ],
@@ -327,7 +330,6 @@ const chaosPunisher: OpeningNode = {
     "d4 e5 dxe5 Nc6 Nf3 Bb4+ c3 Be7 Bf4",
     "d4 e5 dxe5 Qh4 Nf3 Qe7 Nc3",
     "d4 e5 dxe5 d6 Bf4 Nc6 Nf3",
-    "d4 e6 Bf4 Qh4 Bxc7",
     "d4 d5 Bf4 Nf6 e3 e6 Nf3 Bb4+ Nbd2",
     "d4 d5 Bf4 Nf6 e3 e6 Nf3 Bb4+ c3",
     "d4 e5 dxe5 Nc6 Nf3",
@@ -387,6 +389,107 @@ const londonBossArena: OpeningNode = {
   extraLines: [LINES.e3TrapsBishop, LINES.nc3BlocksPyramid, ...praiseLines(ALL_IDEAS)],
 };
 
+// --- 1.6 Queen Raid Masters ---------------------------------------------------
+// The advanced follow-up to 1.4, after the boss (SPEC §12: too hard for the youngest
+// at first). Engine findings (depth 14 and 16):
+//  • 1…e5 2.dxe5 Nc6 3.Nf3 Qe7 4.Bf4 Qb4+: only the bishop block (Bd2) holds; c3 or a
+//    knight block drops the f4 bishop to the queen (−4 to −5 pawns).
+//  • 5…Qxb2: only 6.Nc3 (now the queen guards the corner rook). 6…Bb4: only 7.Rb1, and
+//    after 7…Qa3, 8.Nd5 (threat: the knight forks king and rook) is best. 8.Rb3 was about
+//    two thirds of a pawn worse at depth 16, so we don't teach it.
+//  • 6…Nb4 (eyeing the pawn beside the king): only 7.Nd4 (+3); anything slow loses to …Nxc2+.
+//  • 5…Qe7 or 5…Qc5 (the queen goes home): the queen's knight to c3.
+//  • In the blueprint, 11.Bd3?? loses most of a pawn to …Nxd5; Be2 is safe.
+//  • 1…e6 2.Bf4 Qf6/Qh4: the c7 pawn is free (Bxc7, best by a pawn or more). After
+//    2…Qh4 3.Bxc7 Nc6 the scores swing between Nf3 and e3 with depth, so no drill there;
+//    after 3…d6 the knight chases the queen (Nf3, best).
+
+const RAID_DRILLS: Drill[] = [
+  ["d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+", "Bd2"],
+  ["d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2", "Nc3"],
+  ["d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Nc3 Bb4", "Rb1"],
+  ["d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Nc3 Bb4 Rb1 Qa3", "Nd5"],
+  ["d4 e6 Bf4 Qf6", "Bxc7"],
+  ["d4 e6 Bf4 Qh4", "Bxc7"],
+  ["d4 e6 Bf4 Qh4 Bxc7 d6", "Nf3"],
+];
+const RAID = "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Nc3 Bb4 Rb1 Qa3 Nd5 Bxd2+ Qxd2 Kd8 e4 Nge7 Be2 Re8 O-O";
+
+const queenRaidMasters: OpeningNode = {
+  id: "london-system.queen-raid-masters",
+  order: 6,
+  title: "Queen Raid Masters",
+  shortLabel: "Raids",
+  kind: "tactics",
+  startingFen: START_FEN,
+  blueprintSteps: blueprint(RAID, {
+    6: [v("raid.bp.bf4", "Bishop out. It guards your extra pawn."), [{ orig: "f4", dest: "e5", brush: "gold" }]],
+    7: [
+      v("raid.bp.qb4", "Check! And their queen attacks your bishop at the same time."),
+      [
+        { orig: "b4", dest: "e1", brush: "crimson" },
+        { orig: "b4", dest: "f4", brush: "crimson" },
+      ],
+    ],
+    8: [v("raid.bp.bd2", "Block with the bishop! The check is gone, and the bishop is safe."), [{ orig: "f4", dest: "d2", brush: "gold" }]],
+    9: [v("raid.bp.qxb2", "Their queen grabs a pawn. Now she eyes your rook!"), [{ orig: "b2", dest: "a1", brush: "crimson" }]],
+    10: [
+      LINES.raidKnightOut,
+      [
+        { orig: "b1", dest: "c3", brush: "gold" },
+        { orig: "d1", dest: "a1", brush: "emerald" },
+      ],
+    ],
+    11: [v("raid.bp.bb4", "Their bishop joins in and gangs up on your knight."), [{ orig: "b4", dest: "c3", brush: "crimson" }]],
+    12: [LINES.raidRookChase, [{ orig: "a1", dest: "b1", brush: "gold" }]],
+    14: [
+      LINES.raidKnightJump,
+      [
+        { orig: "c3", dest: "d5", brush: "gold" },
+        { orig: "d5", dest: "c7", brush: "sapphire" },
+      ],
+    ],
+    16: [v("raid.bp.qxd2", "Check! Take their bishop back with your queen."), [{ orig: "d1", dest: "d2", brush: "emerald" }]],
+    20: [v("raid.bp.be2", "Other bishop out, so the king can castle."), [{ orig: "f1", dest: "e2", brush: "emerald" }]],
+    22: [v("raid.bp.castle", "Castle! Their queen raid failed, and your king is safe."), [{ orig: "e1", dest: "g1", brush: "gold" }]],
+  }),
+  blueprintOutro: v("raid.outro", "Queen check? Block with the bishop. Queen ran off? Grab the pawn she left!"),
+  guidedPrompt: v("raid.guided", "Their queen comes out early. Block checks safely and grab free pawns!"),
+  recallPrompt: v("raid.recall", "No hints now. Show their queen who's the boss!"),
+  // Long enough to reach the rook chase and the knight jump (the raid's eighth kid move).
+  stageMoves: { guided: 8, recall: 8 },
+  opponentBranchBiases: [
+    { at: "d4", bonusesCp: { e5: 220, e6: 170 } },
+    { at: "d4 e5 dxe5", bonusesCp: { Nc6: 250 } },
+    { at: "d4 e5 dxe5 Nc6 Nf3", bonusesCp: { Qe7: 300 } },
+    { at: "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4", bonusesCp: { "Qb4+": 350 } },
+    { at: "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2", bonusesCp: { Qxb2: 350 } },
+    { at: "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Nc3", bonusesCp: { Bb4: 300 } },
+    { at: "d4 e6 Bf4", bonusesCp: { Qf6: 300, Qh4: 280 } },
+  ],
+  isThemeMove: isRaidMove,
+  evaluateStructure: londonStructure(START_FEN, "no-material-lost"),
+  praise: raidPraise,
+  bossMoves: 12,
+  reviewDrills: RAID_DRILLS.map(([pos]) => pos),
+  guidedHintShapes: raidHints,
+  bossPersonas: ["queen-rusher", "scholastic", "tournament-challenger"],
+  engineCheckedLines: [
+    RAID,
+    "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qe7 Nc3",
+    "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qc5 Nc3",
+    "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Nc3 Nb4 Nd4",
+    "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Nc3 Bb4 Rb1 Qxc3 Bxc3 Bxc3+ Nd2",
+    "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Nc3 Bb4 Rb1 Bxc3 Rxb2",
+    "d4 e6 Bf4 Qf6 Bxc7 Nc6 Nf3",
+    "d4 e6 Bf4 Qf6 Bxc7 Qe7 e3",
+    "d4 e6 Bf4 Qf6 Bxc7 Qxd4 Qxd4",
+    "d4 e6 Bf4 Qh4 Bxc7 Qxd4 Qxd4",
+    ...drillLines(RAID_DRILLS),
+  ],
+  extraLines: RAID_LINES,
+};
+
 const plugin: OpeningPlugin = {
   id: "london-system",
   order: 1,
@@ -401,7 +504,7 @@ const plugin: OpeningPlugin = {
   explorer: "london-system",
   recipe: RECIPE,
   assets,
-  nodes: [escapeTheGate, pawnPyramid, bishopHideoutCastle, chaosPunisher, londonBossArena],
+  nodes: [escapeTheGate, pawnPyramid, bishopHideoutCastle, chaosPunisher, londonBossArena, queenRaidMasters],
 };
 
 /** Review drills with their answers, by node id (for tests). */
@@ -411,6 +514,7 @@ export const DRILLS: Record<string, Drill[]> = {
   [bishopHideoutCastle.id]: HIDEOUT_DRILLS,
   [chaosPunisher.id]: CHAOS_DRILLS,
   [londonBossArena.id]: BOSS_DRILLS,
+  [queenRaidMasters.id]: RAID_DRILLS,
 };
 
 export default plugin;

@@ -36,6 +36,14 @@ export const LINES = {
   queenKick: v("praise.queen-kick", "Your piece came out and chased their queen. Double job!"),
   blockPawn: v("praise.block-pawn", "Check blocked with a pawn! That's the B in ABC."),
   blockPiece: v("praise.block-piece", "Check blocked! That's the B in ABC."),
+
+  // London 1.6 (Queen Raid Masters).
+  raidBlock: v("praise.raid-block", "Bishop blocks the check, and now it's safe too!"),
+  raidKnightOut: v("praise.raid-knight-out", "Knight out! Now your queen guards the rook in the corner."),
+  raidRookChase: v("praise.raid-rook-chase", "Rook chases the queen! She has to run away."),
+  raidKnightJump: v("praise.raid-knight-jump", "Knight jumps in! It wants to fork their king and rook."),
+  raidKnightGuard: v("praise.raid-knight-guard", "Knight guards that pawn. Their sneaky knight gets nothing!"),
+  raidFreePawn: v("praise.raid-free-pawn", "Their queen ran off and left that pawn. Free pawn!"),
 } satisfies Record<string, VoiceLine>;
 
 const has = (chess: Chess, sq: Square, color: "w" | "b", type: string) => {
@@ -466,3 +474,112 @@ const PRAISE_BY_IDEA: Record<PraiseIdea, VoiceLine[]> = {
 
 /** The praise lines a node with these ideas can say, for its extraLines. */
 export const praiseLines = (ideas: readonly PraiseIdea[]): VoiceLine[] => ideas.flatMap((i) => PRAISE_BY_IDEA[i]);
+
+// --- London 1.6: Queen Raid Masters ---------------------------------------------
+// The …Qb4+ queen raid after 1…e5 2.dxe5 and the early …Qf6/…Qh4 raid after 1…e6.
+// Each step below is the engine's best move (depth 14–16, mostly the only good one) in
+// one exact position, so its `when` is narrow on purpose. The generic hints can't find them: after the rook
+// chases the queen a pawn looks loose, and the knight's jump guards nothing.
+
+/** A raid move: from/to squares, offered only in the position `when` describes. */
+interface RaidStep extends PlanStep {
+  when: (chess: Chess) => boolean;
+  line: VoiceLine;
+}
+
+const englundRaid = (c: Chess) => has(c, "d2", "w", "b") && has(c, "e5", "w", "p");
+
+const RAID_STEPS: RaidStep[] = [
+  // The queen grabbed the side pawn: the knight comes out so the queen guards the corner rook.
+  { from: "b1", to: "c3", line: LINES.raidKnightOut, when: (c) => englundRaid(c) && has(c, "b2", "b", "q") && has(c, "a1", "w", "r") && has(c, "d1", "w", "q") },
+  // Their bishop joins in: the rook chases the queen.
+  { from: "a1", to: "b1", line: LINES.raidRookChase, when: (c) => englundRaid(c) && has(c, "b2", "b", "q") && has(c, "b4", "b", "b") && has(c, "c3", "w", "n") },
+  // The queen ran to the corner: the knight jumps in, eyeing a fork of king and rook.
+  {
+    from: "c3",
+    to: "d5",
+    line: LINES.raidKnightJump,
+    when: (c) => englundRaid(c) && has(c, "a3", "b", "q") && has(c, "b4", "b", "b") && has(c, "b1", "w", "r") && has(c, "c7", "b", "p") && has(c, "e8", "b", "k") && has(c, "a8", "b", "r"),
+  },
+  // Their knight eyes the side pawn next to the king: our knight guards it.
+  { from: "f3", to: "d4", line: LINES.raidKnightGuard, when: (c) => englundRaid(c) && has(c, "b2", "b", "q") && has(c, "b4", "b", "n") && has(c, "c3", "w", "n") && has(c, "c2", "w", "p") },
+];
+
+const raidStep = (before: Chess, m: Move): RaidStep | undefined => RAID_STEPS.find((s) => s.from === m.from && s.to === m.to && s.when(before));
+
+/** Our pawn took on e5 and the d-pawn is gone (1…e5 2.dxe5): no pyramid to build here. */
+const englundPawn = (c: Chess) => has(c, "e5", "w", "p") && !has(c, "d4", "w", "p") && !has(c, "d2", "w", "p");
+/**
+ * London 1.6: center, bishop out, then the usual. With our pawn on e5 the king's knight
+ * comes first (it guards the pawn), the queen's knight goes to c3, the e-pawn takes two
+ * steps and the bishop stays low (on d3 it drops a pawn to …Nxd5 in the blueprint).
+ */
+export const RAID_PLAN: PlanStep[] = [
+  CENTER,
+  { ...KING_KNIGHT, when: englundPawn },
+  BISHOP,
+  KING_KNIGHT,
+  { from: "b1", to: "c3", when: englundPawn },
+  { from: "e2", to: "e4", when: englundPawn },
+  { ...OTHER_BISHOP_LOW, when: englundPawn },
+  DOOR,
+  OTHER_BISHOP,
+  OTHER_BISHOP_LOW,
+  CASTLE,
+  SIDE_PAWN,
+  QUEEN_KNIGHT,
+];
+
+const raidPlanHints = londonHints(RAID_PLAN);
+
+/** London 1.6: the 1.4 plan, plus the raid answers and the plan steps against the e5 pawn. */
+export function isRaidMove(before: Chess, after: Chess, moveSan: string): boolean {
+  const m = verbose(before, moveSan);
+  if (isChaosMove(before, after, moveSan)) return true;
+  return !!m && (!!raidStep(before, m) || RAID_PLAN.some((s) => s.when === englundPawn && s.from === m.from && s.to === m.to && englundPawn(before)));
+}
+
+/**
+ * After the raid only the corner pawn is loose, to their queen, and nothing of theirs is
+ * free: the engine says let it go and keep building (guarding it costs over a pawn).
+ */
+const onlyCornerPawnLoose = (c: Chess) => {
+  const d = piecesInDanger(c.fen(), "w");
+  if (d.length !== 1 || d[0].square !== "a2" || !d[0].attackers.every((sq) => c.get(sq)?.type === "q")) return false;
+  return !c.moves({ verbose: true }).some((m) => m.captured && (!c.attackers(m.to, "b").length || PIECE_VALUE[m.captured] > PIECE_VALUE[m.piece]));
+};
+
+/** London 1.6's hint arrows: a raid answer when one fits, else the usual hints. */
+export function raidHints(chess: Chess): DrawableShape[] {
+  if (chess.turn() !== "w" || chess.isGameOver()) return [];
+  for (const s of RAID_STEPS) {
+    if (!s.when(chess)) continue;
+    const m = legalFrom(chess, s.from, s.to);
+    if (m) return arrow(m);
+  }
+  if (!chess.inCheck() && onlyCornerPawnLoose(chess)) {
+    const m = firstSafe(chess, RAID_PLAN);
+    if (m) return arrow(m);
+  }
+  return raidPlanHints(chess);
+}
+
+/** London 1.6 praises these too, after its own raid lines. */
+export const RAID_IDEAS: PraiseIdea[] = ["free", "queen-kick", "block", "recapture", "escape", "guard", "center", "bishop-first", "knights", "other-bishop", "castle"];
+
+const raidFallback = londonPraise(RAID_IDEAS);
+
+/** London 1.6's praise: names the raid answer, else the usual praise. */
+export function raidPraise(before: Chess, after: Chess, moveSan: string): VoiceLine | null {
+  const m = verbose(before, moveSan);
+  if (!m) return null;
+  if (before.inCheck() && m.piece === "b" && m.from === "f4" && m.to === "d2") return LINES.raidBlock;
+  const step = raidStep(before, m);
+  if (step) return step.line;
+  // The queen left home early, so the pawn beside the king is free.
+  if (m.piece === "b" && m.to === "c7" && m.captured === "p" && !has(before, "d8", "b", "q") && !attackedByBlack(before, "c7")) return LINES.raidFreePawn;
+  return raidFallback(before, after, moveSan);
+}
+
+/** Every line 1.6's praise can say, for its extraLines. */
+export const RAID_LINES: VoiceLine[] = [LINES.raidBlock, ...RAID_STEPS.map((s) => s.line), LINES.raidFreePawn, ...praiseLines(RAID_IDEAS)];
