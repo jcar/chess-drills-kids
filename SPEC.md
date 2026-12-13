@@ -339,3 +339,12 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   at Club level don't auto-clue: the lightbulb pulses. Targets: the piece in danger (Threat Check), a hunt's
   answer, else the best sound plan move, else the engine's best (`src/game/clues.ts`). One clue count per
   position; a boss game with none and ≥ 2 stars shows a "Solo!" badge. A clued Shield Check solve isn't Good.
+- 2026-12-13 (round 3, belts and comebacks; parent asked for real, non-cheesy progress):
+  - Belts white → black (`src/game/belts.ts`), each 3–4 goals counted from real play only (dangers
+    spotted, free pieces, checkmates, clean and no-clue boss games, real-board setups, old mistakes
+    beaten, crowns, play days). Play days only count up; nothing is ever lost. Yellow comes in the
+    first session or two. From blue on, goals ask for no-clue boss wins (the coach issues the challenge).
+  - The belt ceremony is the one big celebration; Knight-Bot wears the belt (8 images from its sheet).
+  - "You used to miss this": the oldest unbeaten miss from 7+ days ago leads Shield Check. Solved
+    first try with no clue, the old move shows faded behind the new one and it counts as a comeback.
+  - Profiles v3 (stats, belt, history); backups keep them; older profiles migrate.
