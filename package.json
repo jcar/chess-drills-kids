@@ -17,7 +17,8 @@
     "validate": "tsx scripts/validate.ts",
     "analyze": "tsx scripts/analyze.ts",
     "assets": "tsx scripts/assets/run.ts",
-    "assets:build": "tsx scripts/assets/build.ts"
+    "assets:build": "tsx scripts/assets/build.ts",
+    "puzzles": "tsx scripts/gen-puzzles.ts"
   },
   "dependencies": {
     "@lichess-org/chessground": "^10.5.0",
