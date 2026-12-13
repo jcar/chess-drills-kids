@@ -1,0 +1,266 @@
+# SPEC: Opening Trainer for Two K–1 Tournament Players
+
+Status: **locked after the Phase 0 interview (2026-12-13).** Changes need a note in §12.
+
+## 1. What this is
+
+A touch-first, offline PWA for an iPad that teaches two young tournament players
+(a 1st grader and a kindergartener) a small, connected opening repertoire:
+
+| World | Side | Plugin id | Covers |
+|---|---|---|---|
+| London Fortress | White | `london-system` | Every game as White |
+| Caro-Kann Shield | Black | `caro-kann` | Black vs `1.e4`, plus one lesson using the same shield vs `1.d4` |
+
+The Slav is **deferred**. K–1 Black games are mostly against `1.e4`, and young `1.d4`
+players rarely reach Queen's Gambit lines. The Caro-Kann world's lesson 2.5 gives a
+working plan against `1.d4` until a `slav-defense` plugin is added as a drop-in.
+
+### The learners
+
+- **Older (1st grade):** makes good instinctive moves but follows no opening plan.
+- **Younger (kindergarten):** knows how the pieces move; has no idea of an opening yet.
+- **Shared weak spot from their last tournament:** not noticing what the opponent's
+  last move attacks. This drives the Threat Check (§6.3) and the bot styles.
+
+Kids' names and progress live **only in the iPad's localStorage**, typed in by a
+parent. They never appear in the repo, tests, fixtures, or any Gemini prompt.
+
+### Hard rules
+
+- **No runtime network calls.** No AI, analytics, or API keys in `src/`. Gemini runs only
+  from local build scripts.
+- **No reading required.** All guidance is spoken (≤ 14 words per clip) plus board
+  overlays. Large icons, minimal labels, an always-visible Replay button.
+- **The engine decides what's good chess.** The engine grades every kid move, and the
+  plugins only add the teaching layer.
+- **Opening plugins are drop-in folders.** Core code never names an opening.
+
+## 2. Reuse from sibling repos
+
+| From | What | Into |
+|---|---|---|
+| `../chess-openings` (OpeningLab) | `src/lib/chess/stockfish.ts` serialized job queue, `analyzeMulti`, abort, `scriptedEngine` test seam | `src/engine/StockfishWorkerClient.ts` (adapted to Stockfish 19) |
+| `../chess-openings` | `public/data/explorer/{london-system,caro-kann,slav-defence}.json`: Lichess sub-1200 move frequencies (CC0 data) | `public/data/explorer/`, used by `KidBotAdapter` for the first plies |
+| `../chess-openings` | `createLocalStore` / `useLocalStore` (never read localStorage during render) | `src/store/` |
+| `../chess-club` | `scripts/assets/{gemini,config,run,build,manifest,sayable}.ts`: plain REST, `.env.local`, pinned models + `--check`, content-hash cache, cost ledger + budget cap, voice transcription check | `scripts/assets/` |
+| `../chess-club` | `scripts/lib/engine.ts` (Node Stockfish for validation), `analyze.ts` | `scripts/lib/`, `npm run analyze` |
+| `../chess-club` | Parent gate, backup/restore parsing, Web Audio chimes | `src/components/parent/`, `src/audio/SoundEngine.ts` |
+
+Copy and adapt, don't import across repos. Keep each copied file's provenance in a
+header comment.
+
+## 3. Pedagogy
+
+### 3.1 Two shared ideas (ours; the book doesn't cover them)
+
+- **The Pawn Pyramid:** `c3–d4–e3` (London) = `c6–d5–e6` (Caro-Kann). A glowing
+  triangle overlay.
+- **Bishop Out First:** get the light-square / dark-square "gate" bishop out (`Bf4` / `…Bf5`)
+  **before** `e3` / `…e6` shuts the door.
+
+### 3.2 Ideas taken from *Chess for Children* (Chandler & Milligan)
+
+The book sets topics and order only. **All prose, voice lines and mascot are original.**
+Don't reuse its characters (Kirsty, "Grand Alligator"). `references/` is gitignored.
+
+| Idea | Where it's used |
+|---|---|
+| **Pawn prices** (N/B = 3, R = 5, Q = 9) | ThreatTranslator lines, trade feedback ("Your bishop is worth three pawns!") |
+| **ABC out of check** (Away, Block, Capture) | Coach line whenever the kid is in check |
+| **Kick the early queen** | Caro-Kann 2.4, `queen-rusher` bot, London 1.4 |
+| **Three opening goals** (develop, take the center, castle) + a "dream position" | London 1.1 intro; Star 2 checks in every boss spar |
+| **Mini-game warm-ups:** Pawn Game, Knight Game, Hungry Horse | Optional 2-minute warm-ups (§7.4) |
+
+### 3.3 UX for ages 5–7
+
+- Big tap targets (≥ 60px), tap-then-tap **and** drag, board auto-oriented to the kid's color.
+- `overscroll-behavior: none`, `touch-action: manipulation`, safe-area padding;
+  portrait and landscape; board is the biggest square that fits (container queries).
+- Look: sleek arcade, slate/emerald/sapphire/gold, not babyish.
+- All worlds are open from day 1 (they play both colors every tournament). Lessons
+  unlock in order **within** a world. The parent area can unlock anything.
+
+## 4. Plugin architecture
+
+```
+src/plugins/
+  types.ts        OpeningPlugin, OpeningNode, predicates (as in the brief, §4.1 deltas)
+  registry.ts     import.meta.glob('./openings/*/index.ts', { eager: true }), sort by order, validate
+  openings/<id>/
+    index.ts      plugin + nodes
+    predicates.ts pure chess.js helpers (structure, habit traps, theme moves)
+    assets.ts     pure data: badge/emblem art specs + every voice line (imported by Node scripts)
+```
+
+Adding an opening = adding one folder. `docs/ADDING_AN_OPENING_PLUGIN.md` is the checklist.
+
+### 4.1 Changes from the original brief's `types.ts`
+
+- `repertoireSlot` keeps `'black-vs-d4'` for the future Slav. A node may set its own
+  `leadInOpponentMoveSan`, so Caro-Kann 2.5 starts with `1.d4`.
+- Every voice field is `{ voiceId, voiceText }`, and every `voiceId` must have a recorded clip (§8).
+- `detectHabitTrap` returns `severity: 'nudge' | 'undo'`. `'nudge'` is for a sound move
+  that breaks our plan (e.g. `…e6` before `…Bf5`, which Stockfish rates fine). `'undo'` is
+  only for moves Stockfish also rates as a mistake.
+- `OpeningNode.engineCheckedLines: string[]`: move lists that `npm run validate` sends
+  through Stockfish (§10).
+- No `fenPrefix` hand-typed FENs. Positions are written as move lists via `after("d4 d5 Bf4")`.
+
+## 5. Engine (`src/engine/`)
+
+- **`StockfishWorkerClient`:** `stockfish@19.0.2` `bin/stockfish-19-lite-single.{js,wasm}`
+  copied to `public/stockfish/` by `scripts/copy-stockfish.mjs` (postinstall + prebuild),
+  with its GPL license file. Single-threaded only (no COOP/COEP needed on Pages).
+  It uses a FIFO job queue, aborts stale analysis on a new kid move, and lets bot moves pre-empt analysis.
+  Scores are normalized to side-to-move and to the kid's color, with `mate N → ±(10000 − 50N)`.
+- **`CoachEvaluator`:** full strength. Runs MultiPV 6 on the pre-move FEN. If the played
+  move is among the lines, use that score; otherwise `searchmoves <played>` at the **same depth**.
+  The depth is tuned on the real iPad: start at 10 and drop if a grade takes > 1.5 s.
+  Classification in priority order:
+  1. **Punished a gift:** the opponent's last move dropped ≥ 120 cp and `cpLoss ≤ 25` → "Sharp eyes!"
+  2. **Blunder:** `cpLoss ≥ 95`, or it allows mate, or it loses material for nothing →
+     crimson arrow of `refutationPv[0]` + ThreatTranslator line + undo + retry.
+  3. **Habit trap `undo`** (rare, see §4.1) → plugin shapes + line + undo.
+  4. **Great / theme move:** `cpLoss ≤ 45` and theme move (or the node has no theme
+     check) → XP, combo, chime.
+  5. **Good, off-plan** (`cpLoss ≤ 45`, habit trap `nudge` or not a theme move, during
+     Guided/Recall) → "Good move! Now try our plan move." Combo kept, gentle undo, hint shapes.
+     In boss spars this is never undone.
+- **`KidBotAdapter`:** for the first plies it samples from the baked sub-1200 explorer
+  frequencies (softmax τ, persona bias, node `opponentBranchBiases`). After that it uses
+  shallow Stockfish MultiPV candidates + softmax + persona bias. Never uses `UCI_Elo` (1320 floor).
+  Personas: `club-starter`, `queen-rusher`, `pawn-grabber`, `tournament-challenger`, with
+  depth/MultiPV/τ/bias as in the brief, tuned by playtesting.
+  `queen-rusher` and `pawn-grabber` also **create threats on purpose** (attack a loose
+  piece), feeding the Threat Check.
+- **`ThreatTranslator`:** a **finite set of lines** with no square names, e.g.
+  "Their knight can grab your queen!", "Checkmate is coming! Block it!", "Their knight
+  attacks two pieces!" (attacker × target × {free, trade}, plus mate/fork/check), all ≤ 14 words
+  and all recorded. The arrow shows *where*.
+
+## 6. Lesson loop (per node, 2–4 minutes)
+
+1. **Blueprint (15–20 s):** animated plan with overlays and spoken hooks → "Let's build it!"
+2. **Guided:** the White lead-in move is animated first for Black nodes. Pulsing hint shapes.
+   Engine replies vary.
+3. **Cold recall:** no hints. The bot varies early replies across the node's branches.
+4. **Boss spar (8 moves) + "Keep playing to checkmate!":** Advantage Meter (tug-of-war bar,
+   no numbers). At move 8, stars:
+   - ⭐ **Safe army:** no pieces lost for nothing, eval ≥ −120 cp.
+   - ⭐ **Plan built:** `evaluateStructure` achieved (the node's goal + the three goals).
+   - ⭐ **Tournament ready:** eval ≥ −25 (White) / ≥ −55 (Black), no blunders.
+
+### 6.3 Threat Check (targets "missed the opponent's threat")
+
+When the bot's move attacks a kid piece that is undefended or worth more than its attacker,
+the coach pauses: **"What are they attacking? Tap it!"** The kid taps the piece (a wrong tap
+pulses the attacker's arrow), then moves. It fades per kid: always on early, then it shows
+up less often after N correct spots in a row, and **never in boss spars**. Misses feed
+the Missed Positions list and the review queue.
+
+## 7. Content
+
+### 7.1 `london-system`: London Fortress (White, order 1, emerald)
+
+| # | id | Teaches |
+|---|---|---|
+| 1.1 | `escape-the-gate` | **The three goals** + `1.d4`, `Bf4` before `e3`. Branches `1…d5`, `1…Nf6`, `1…e6`. |
+| 1.2 | `pawn-pyramid` | `c3–d4–e3`, `Nf3`, `Nbd2` (nudge if `Nc3` blocks `c3`). |
+| 1.3 | `bishop-hideout-castle` | `h3` "little house" so `Bf4` can drop to `h2`; `Bd3`; `O-O`. |
+| 1.4 | `chaos-punisher` | `1…e5?! dxe5`; early `…Qb6` vs `b2`; `…Bb4+` → `c3`/`Nbd2`. |
+| 1.5 | `london-boss-arena` | Boss spar, rotating all four personas. |
+
+### 7.2 `caro-kann`: Caro-Kann Shield (Black, order 2, amber)
+
+| # | id | Teaches |
+|---|---|---|
+| 2.1 | `helper-pawn` | `1.e4 c6 2.d4 d5`; on `3.exd5 cxd5` the helper pawn keeps a center pawn. |
+| 2.2 | `advance-escape` | `3.e5 Bf5!` then `…e6`; `…Bg6` if chased. Bishop Out First. |
+| 2.3 | `exchange-activate` | `3.exd5 cxd5`; `Nc6`, `Nf6`, bishop out, castle. Lines engine-checked before authoring. |
+| 2.4 | `kick-the-queen` | `2.Bc4 d5!`; early `Qh5`/`Qf3` → develop with tempo, guard `f7`. |
+| 2.5 | `same-shield-vs-d4` | `1.d4 d5`, `…c6`, `…Bf5` before `…e6`, pyramid, castle. For London-ish and random `d4` setups. |
+| 2.6 | `caro-boss-arena` | Classical `3.Nc3 dxe4 4.Nxe4 Bf5` intro + boss spar. |
+
+**Engine-checked before authoring:** every blueprint and branch line runs through Stockfish
+first (§10). Known traps found in Phase 0: in Slav-type positions `…Bf5` can hang to `e4`, and
+`Qb3` hits `b7`. The answer is `…Qc7`/`…Qc8` or `…Qb6` only where the engine agrees.
+
+### 7.3 Rewards (first build)
+
+Kept: XP, combo multiplier (2×–5×), 1–3 stars, Bronze/Silver/Gold crowns, a gentle daily
+streak (no loss messages). **Deferred:** freeze-shield shop, board themes.
+
+### 7.4 Warm-ups and review
+
+- **Shield Check (`ts-fsrs`):** up to 5 due positions per kid per day, graded live.
+- **Mini-game warm-ups:** Pawn Game, Knight Game, Hungry Horse (2 minutes each).
+
+### 7.5 Profiles and parent area
+
+- Two kid profiles, one-tap switch. Name typed in by a parent. Crest picked from generated art.
+  Each profile keeps its own progress.
+- **Parent area** (behind a gate): Missed Positions (per kid, on a board), Tournament Warm-up
+  (one tap, 3-minute mixed run), Unlock override, Backup/Restore (JSON).
+
+## 8. Voice and art (build time only)
+
+- `scripts/assets/` copied from chess-club. Plain REST to the Gemini API (no SDK), key in
+  `.env.local`, models pinned and checked with `--check`: `gemini-3-pro-image` (hero art),
+  `gemini-nano-banana-2.1` (badges/crests), `gemini-3.8-flash-tts` (voice), `gemini-3.5-flash`
+  (clip transcription check). **Budget cap: $30**, enforced by the ledger.
+- Every kid-facing line comes from plugin `assets.ts` + core line files. Each line's clip is
+  transcribed and re-recorded if it says anything else. `npm run validate` fails if
+  any line has no clip. The browser voice plays only if a clip fails to load at runtime.
+- **New mascot** (original), 4 bot portraits, 2 world badges, crowns/emblems, 6 crests.
+  Concept round first (a few styles) before bulk art.
+- Prompts are art direction and lesson text only, never kid data.
+- Every image component has an inline SVG/Lucide fallback so the app looks finished
+  before any art exists.
+
+## 9. Stack
+
+Vite + React + TypeScript + Tailwind + `vite-plugin-pwa` (precache JS/CSS/WASM/art/voice,
+`display: standalone`). `@lichess-org/chessground@^10.5` (+ base/brown/cburnett CSS),
+`chess.js@^1.4`, `stockfish@19.0.2` (devDependency, ~200 MB unpacked, copied not bundled),
+`ts-fsrs`, `lucide-react`, `canvas-confetti`, Vitest, Playwright (iPad portrait/landscape
+profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy workflow.
+
+## 10. Validation and tests
+
+- **Plugin contract tests** (every registered plugin): legal blueprint plies, valid lead-ins,
+  unique namespaced ids, voice lines ≤ 14 words, predicates pure (same in = same out, no mutation).
+- **Engine line check** (`npm run validate`, Node Stockfish, cached): every
+  `engineCheckedLines` move by the kid's side is within 45 cp of best at depth ≥ 14, and every
+  `'nudge'` habit trap really is sound (else it must be `'undo'`).
+- **CoachEvaluator tests** using the real engine on fixed positions: one per classification.
+- **Voice coverage:** every `voiceId` has a clip (fails validate, not unit tests, so CI
+  doesn't need the API).
+- **Bundle check:** no Gemini strings or keys in `dist/`; worker + WASM paths resolve under the Pages base path.
+- e2e (Playwright, scripted engine): play London 1.1 start to finish on iPad portrait and landscape.
+
+## 11. Milestones
+
+1. **Vertical slice.** Scaffold, copy-stockfish, engine client, CoachEvaluator,
+   KidBotAdapter (explorer + engine), board, and **London 1.1 playable end to end** with
+   voice clips for its lines. Deploy to Pages; the parent tries it on the iPad
+   (engine speed, voice, touch).
+2. **Plugins.** Registry, types, contract + engine-line tests, all London and Caro-Kann
+   nodes, ThreatTranslator line set + clips.
+3. **Full lesson loop.** All four stages, Threat Check with fading, boss spar, Advantage Meter,
+   stars, Keep Playing to checkmate.
+4. **Kids and parents.** Profiles, world map + skill path, crowns/combos/streak, Shield
+   Check (FSRS), warm-up mini-games, parent area.
+5. **Art and docs.** Mascot/bots/badges/crests art round, `CLAUDE.md`,
+   `docs/ADDING_AN_OPENING_PLUGIN.md`, full checks, production deploy.
+
+## 12. Decision log
+
+- 2026-12-13: New Vite app that copies code from chess-openings / chess-club (not merged into Chess Quest).
+- 2026-12-13: London + Caro-Kann only; Slav deferred; Caro-Kann 2.5 covers `1.d4`.
+- 2026-12-13: No separate Basics world; three goals taught in London 1.1 + warm-ups.
+- 2026-12-13: Every line recorded; browser voice only on load failure.
+- 2026-12-13: Vertical slice first; shield shop and board themes deferred.
+- 2026-12-13: Threat Check fades out per kid; off in boss spars.
+- 2026-12-13: New mascot; GitHub Pages; Gemini budget $30.
+- 2026-12-13: Parent area: missed positions, tournament warm-up, unlock override, backup.

@@ -1,0 +1,87 @@
+// Every generated asset, as data. A run generates only what isn't cached yet
+// (the cache key hashes model + prompt + settings + variant), so editing a
+// line or prompt queues just that asset again.
+//
+//   sample/…  voice auditions: one line in a few voices, to pick COACH_VOICE
+//   line/…    every line the coach says (core + threat + every plugin), id = voice key
+//   art/…     plugin badges and emblems (scanned from src/plugins/openings/*/assets.ts)
+//             plus core app art (Milestone 5)
+
+import { CORE_LINES } from "../../src/lines/core.ts";
+import { ALL_THREAT_LINES } from "../../src/engine/ThreatTranslator.ts";
+import { pluginLines } from "../../src/plugins/validate.ts";
+import type { VoiceLine } from "../../src/plugins/types.ts";
+import { spokenText, voiceKey } from "../../src/audio/voiceKey.ts";
+import { loadPlugins } from "../lib/plugins.ts";
+import { COACH_DIRECTION, COACH_DIRECTION_SHORT, COACH_VOICE, STYLE_PRIMER, type ModelKey } from "./config.ts";
+import { sayable } from "./sayable.ts";
+
+export type Asset =
+  | {
+      id: string;
+      kind: "image";
+      model: ModelKey;
+      prompt: string;
+      aspect?: string;
+      size?: "1K" | "2K" | "4K";
+      variants?: number;
+      label: string;
+      /** Ship it: `npm run assets:build` writes public/art/<name>-<width>.webp for each width. */
+      out?: { name: string; widths: number[]; key?: boolean };
+    }
+  | {
+      id: string;
+      kind: "voice";
+      model: ModelKey;
+      text: string;
+      voice: string;
+      label: string;
+      out?: { name: string };
+      /** The exact words the clip must say; each clip is transcribed and redone if it says anything else. */
+      say?: string;
+    };
+
+/** Every line the app can say, deduplicated by spoken text. */
+export async function allLines(): Promise<VoiceLine[]> {
+  const plugins = await loadPlugins();
+  const lines = [...CORE_LINES, ...ALL_THREAT_LINES, ...plugins.flatMap(pluginLines)];
+  const seen = new Set<string>();
+  return lines.filter((l) => {
+    const key = voiceKey(l.voiceText);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function voiceAsset(id: string, text: string, voice: string, label: string, out?: { name: string }): Asset {
+  const say = sayable(spokenText(text));
+  const direction = say.split(" ").length <= 3 ? COACH_DIRECTION_SHORT : COACH_DIRECTION;
+  return { id, kind: "voice", model: "voice", text: direction + say, voice, label, out, say };
+}
+
+/** Voice auditions. Not shipped. */
+const SAMPLE_VOICES = ["Zephyr", "Puck", "Fenrir", "Leda", "Achird"];
+const SAMPLE_TEXT = "Bishop out the gate first, before the door closes! Great move!";
+
+export async function buildManifest(): Promise<Asset[]> {
+  const samples = SAMPLE_VOICES.map((v) => voiceAsset(`sample/${v}`, SAMPLE_TEXT, v, `Voice sample: ${v}`));
+  const lines = (await allLines()).map((l) => {
+    const key = voiceKey(l.voiceText);
+    return voiceAsset(`line/${key}`, l.voiceText, COACH_VOICE, `${l.voiceId}: ${spokenText(l.voiceText)}`, { name: key });
+  });
+  const plugins = await loadPlugins();
+  const art: Asset[] = plugins.flatMap((p) =>
+    [p.assets.badge, ...p.assets.emblems].map((a) => ({
+      id: `art/${a.id}`,
+      kind: "image" as const,
+      model: "imagePro" as const,
+      prompt: `${STYLE_PRIMER}\n\n${a.prompt}\n\nCentered on a flat pure magenta (#FF00FF) background, nothing else in frame.`,
+      aspect: "1:1",
+      size: "1K" as const,
+      label: `${p.title}: ${a.id}`,
+      out: { name: a.id, widths: [160, 320], key: true },
+    })),
+  );
+  return [...samples, ...lines, ...art];
+}

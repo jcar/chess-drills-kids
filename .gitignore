@@ -1,0 +1,12 @@
+node_modules/
+dist/
+references/
+.env
+.env.local
+scripts/.cache/
+public/stockfish/
+*.log
+.DS_Store
+coverage/
+test-results/
+playwright-report/
