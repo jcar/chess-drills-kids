@@ -287,3 +287,18 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
     Shield Check review → lesson, about 10 minutes. Printable picture recipe cards and a
     "set it up on your real board" step.
   - Scope of this round: London 1.2–1.5 and the whole Caro-Kann world, profiles and the parent area.
+- 2026-12-13 (round 2, warm-ups and review):
+  - **Pawn Race:** pawns only, no en passant; first pawn across wins, capturing every enemy pawn
+    wins, and if the side to move is stuck the side with more pawns wins (equal = tie). Starter: 4 pawns
+    each and a looser bot; Club: 8.
+  - **Hungry Horse:** 8 levels; the shortest path is computed exactly; the kid levels up by finishing
+    within two jumps of the best, and gets a hint arrow at two jumps over.
+  - **Puzzles (`npm run puzzles`):** from simulated low-rated games. A Free-Piece Hunt needs a knight
+    or bigger that the last move left hanging, with one capture ≥ 200 cp better than the next move. A
+    Mate in One needs exactly one mating move. Both are engine-checked at depth 12.
+  - **Shield Check:** whole-day FSRS, at most 5 cards per kid per day. Cards come from completed
+    nodes' `reviewDrills` and from Missed Positions. Only a great or gift verdict (within 45 cp of best)
+    counts as Good, so a missed free piece or mate must be found again. An aborted grade counts as Good.
+  - **Daily session:** warm-up → Shield Check (if anything is due) → the kid picks a world → that
+    world's next lesson → "Great practice today!". The Tournament Warm-up (3 minutes) doesn't touch
+    the review schedule.

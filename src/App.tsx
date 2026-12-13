@@ -7,6 +7,9 @@ import { ParentArea } from "./components/parent/ParentArea.tsx";
 import { ParentGate } from "./components/parent/ParentGate.tsx";
 import { goParentRoute, useParentRoute } from "./components/parent/route.ts";
 import { RecipeCards } from "./components/print/RecipeCards.tsx";
+import { DailySession } from "./components/session/DailySession.tsx";
+import { TournamentWarmup } from "./components/session/TournamentWarmup.tsx";
+import { closeSession, openTournamentWarmup, useSessionNav } from "./components/session/nav.ts";
 
 type View = { name: "map" } | { name: "lesson"; nodeId: string };
 
@@ -22,10 +25,22 @@ export default function App() {
   if (parentRoute && !gatePassed) return <ParentGate onPass={() => setGatePassed(true)} onCancel={leaveParent} />;
   if (parentRoute === "print") return <RecipeCards onExit={() => goParentRoute("parent")} />;
   if (parentRoute === "parent") {
-    // TODO: connect the TournamentWarmup view: pass onTournamentWarmup={() => { leaveParent(); setView(<warm-up view>); }}
-    // (ParentArea switches the active profile to the chosen kid before calling it).
-    return <ParentArea onExit={leaveParent} onPrint={() => goParentRoute("print")} />;
+    // ParentArea switches the active profile to the chosen kid before starting the warm-up.
+    return (
+      <ParentArea
+        onExit={leaveParent}
+        onPrint={() => goParentRoute("print")}
+        onTournamentWarmup={() => {
+          leaveParent();
+          openTournamentWarmup();
+        }}
+      />
+    );
   }
+  // "Play today" and the parent area's Tournament Warm-up (components/session/nav.ts).
+  const session = useSessionNav();
+  if (session?.view === "today") return <DailySession key={session.startedAt} warmup={session.warmup} startXp={session.startXp} onExit={closeSession} />;
+  if (session?.view === "tournament") return <TournamentWarmup key={session.startedAt} onExit={closeSession} />;
 
   if (view.name === "lesson") {
     const found = findNode(view.nodeId);

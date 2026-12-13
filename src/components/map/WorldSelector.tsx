@@ -7,6 +7,7 @@ import type { OpeningPlugin } from "../../plugins/types.ts";
 import { speak } from "../../audio/VoiceCoach.ts";
 import { ProfileBar } from "../profile/ProfileBar.tsx";
 import { isNodeUnlocked, useActiveProfile, type Crown as CrownKind } from "../../store/useProfileStore.ts";
+import { TodayButton } from "../session/TodayButton.tsx";
 
 const FALLBACK_ICONS: Record<OpeningPlugin["fallbackIcon"], LucideIcon> = { castle: Castle, shield: Shield, swords: Swords, crown: Crown, star: Star };
 
@@ -33,6 +34,7 @@ export function WorldSelector({ onOpen }: { onOpen: (nodeId: string) => void }) 
       <header className="flex items-center justify-between px-5 pt-4">
         <div className="text-2xl font-black tracking-tight">Opening Quest</div>
         <ProfileBar />
+        <TodayButton />
         <div className="flex items-center gap-2 rounded-full bg-slate-800 px-4 py-2 text-lg font-extrabold" aria-label="experience points">
           <Star size={22} className="fill-amber-400 text-amber-400" /> {profile.xp}
         </div>
