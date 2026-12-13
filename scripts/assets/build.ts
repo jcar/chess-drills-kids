@@ -69,12 +69,19 @@ async function main() {
       }
       if (!existsSync(out) || statSync(out).mtimeMs < statSync(file).mtimeMs || process.argv.includes("--reencode")) {
         const trim = "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.08";
+        // The silence trim occasionally trips an ffmpeg assertion on a clip; then convert untrimmed.
+        const convert = (af: string) => execFileSync(ffmpeg as unknown as string, ["-y", "-loglevel", "error", "-i", file, "-af", af, "-ac", "1", "-ar", "24000", "-c:a", "aac", "-b:a", "32k", out], { stdio: "pipe" });
         try {
-          execFileSync(ffmpeg as unknown as string, ["-y", "-loglevel", "error", "-i", file, "-af", `${trim},areverse,${trim},areverse,loudnorm=I=-16:TP=-1.5`, "-ac", "1", "-ar", "24000", "-c:a", "aac", "-b:a", "32k", out], { stdio: "pipe" });
+          convert(`${trim},areverse,${trim},areverse,loudnorm=I=-16:TP=-1.5`);
         } catch {
-          console.error(`✗ ${a.id}: ffmpeg could not convert ${file}; re-record it (delete that file, then npm run assets -- --only=${a.id})`);
-          missing++;
-          continue;
+          try {
+            convert("loudnorm=I=-16:TP=-1.5");
+            console.warn(`  ${a.id}: converted without the silence trim`);
+          } catch {
+            console.error(`✗ ${a.id}: ffmpeg could not convert ${file}; re-record it (delete that file, then npm run assets -- --only=${a.id})`);
+            missing++;
+            continue;
+          }
         }
       }
       voiced.push(a.out.name);

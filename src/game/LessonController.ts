@@ -1,22 +1,24 @@
-// One lesson node, start to finish (SPEC §6):
-//   Blueprint → Guided → Cold Recall → Boss spar (8 moves) → stars → Keep Playing.
+// One lesson node, start to finish (SPEC §6, reworked in §12 round 2):
+//   Blueprint → Guided → Cold Recall → Boss game (12 moves, or 8 once the plan is
+//   built) → stars → Keep Playing, plus the "set it up on your real board" step.
 // A plain class (no React) so the async engine flow is easy to follow and to
 // cancel: every async step checks `run`, which bumps on each stage change.
-
 import { Chess, type Color, type Square } from "chess.js";
 import { CORE } from "../lines/core.ts";
-import { gradeMove, type Stage } from "../engine/CoachEvaluator.ts";
+import { coachAnalysis, gradeMove, huntFor, type Grade, type Hunt, type LastMove, type Stage } from "../engine/CoachEvaluator.ts";
 import { chooseBotMove } from "../engine/KidBotAdapter.ts";
 import { COACH } from "../engine/config.ts";
 import type { ExplorerTree } from "../engine/explorer.ts";
 import { newDangers, type Danger } from "../engine/threats.ts";
 import type { EngineLike } from "../engine/uci.ts";
-import { legalDests } from "../chess/position.ts";
-import type { DrawableShape, OpeningNode, OpeningPlugin, Persona } from "../plugins/types.ts";
+import { legalDests, sanList, START_FEN } from "../chess/position.ts";
+import type { DrawableShape, OpeningNode, OpeningPlugin, Persona, VoiceLine } from "../plugins/types.ts";
+import type { MissedPosition, MissKind } from "../store/useProfileStore.ts";
 import { speak, stopSpeaking } from "../audio/VoiceCoach.ts";
 import { sfx } from "../audio/SoundEngine.ts";
+import { LEVELS, type Level } from "./levels.ts";
 
-export type Phase = "blueprint" | "guided" | "recall" | "boss" | "boss-result" | "free" | "game-over";
+export type Phase = "blueprint" | "guided" | "recall" | "boss" | "boss-result" | "free" | "game-over" | "real-board";
 
 export interface StarResult {
   safe: boolean;
@@ -35,26 +37,45 @@ export interface LessonState {
   busy: boolean;
   blueprintDone: boolean;
   kidMoves: number;
+  /** Kid moves in this boss game. */
+  bossMoves: number;
   /** Great moves in a row. */
   streak: number;
   xp: number;
-  /** Blunders tried during the boss spar (each was undone). */
+  /** Serious mistakes in the boss game (taken back or not). */
   blunders: number;
   /** Engine eval, kid's view. */
   meterCp: number;
   threat: { dangers: Danger[]; tries: number } | null;
+  /** A pre-move prompt: "Something's free!", "You can checkmate!", "Take it back!". */
+  hunt: Hunt | null;
+  /** Boss/free: a take-back is on offer for the move just played. */
+  offer: boolean;
+  takeBacksLeft: number;
+  /** Boss games at Club level: a touched piece must move. */
+  touchMove: boolean;
+  /** The boss game's plan was built at some point. */
+  planBuilt: boolean;
   stars: StarResult | null;
   outcome: "won" | "lost" | "draw" | null;
   persona: Persona;
+  level: Level;
+  levelChange: "up" | "down" | null;
+  /** The real-board walkthrough: next step and how many kid moves it has. */
+  realBoard: { step: number; total: number; done: boolean } | null;
 }
 
 export interface LessonDeps {
   engine: EngineLike;
   explorer: ExplorerTree | null;
+  /** The kid's level, read when a stage starts. */
+  level: () => Level;
   /** Threat Check spots in a row for this kid (fades the check). */
   threatStreak: () => number;
   onThreatSpot: (firstTry: boolean) => void;
-  onFinished: (stars: number, persona: Persona, xp: number) => void;
+  onMissed: (m: Omit<MissedPosition, "id" | "at">) => void;
+  /** Returns a level change if finishing this boss game adapted the kid's level. */
+  onFinished: (stars: number, persona: Persona, xp: number) => "up" | "down" | null;
   rng?: () => number;
 }
 
@@ -62,6 +83,14 @@ export interface LessonDeps {
 export const multiplier = (streak: number) => [1, 1, 2, 3, 5][Math.min(streak, 4)];
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const MISS_KINDS: Partial<Record<Grade["verdict"], MissKind>> = {
+  blunder: "blunder",
+  "missed-recapture": "missed-recapture",
+  "missed-gift": "missed-gift",
+  "missed-mate": "missed-mate",
+};
+/** A boss game may end early once the plan is built and the kid has made this many moves. */
+const BOSS_MIN_MOVES = 8;
 
 export class LessonController {
   state: LessonState;
@@ -69,7 +98,14 @@ export class LessonController {
   private game: Chess;
   private history: string[] = [];
   private prevPlayedCp: number | undefined;
+  private lastOpp: LastMove | undefined;
   private run = 0;
+  private routineGreats = 0;
+  private themeGreats = 0;
+  private touchSaid = false;
+  /** The move waiting on a take-back decision. */
+  private pending: { grade: Grade; prevLast?: [Square, Square]; said: Promise<void> } | null = null;
+  private realMoves: string[] = [];
   private readonly kid: Color;
   private readonly plugin: OpeningPlugin;
   private readonly node: OpeningNode;
@@ -83,6 +119,7 @@ export class LessonController {
     this.kid = plugin.playerColor;
     this.rng = deps.rng ?? Math.random;
     this.game = new Chess(node.startingFen);
+    const level = deps.level();
     this.state = {
       phase: "blueprint",
       fen: this.game.fen(),
@@ -91,14 +128,23 @@ export class LessonController {
       busy: true,
       blueprintDone: false,
       kidMoves: 0,
+      bossMoves: node.bossMoves ?? 12,
       streak: 0,
       xp: 0,
       blunders: 0,
       meterCp: 0,
       threat: null,
+      hunt: null,
+      offer: false,
+      takeBacksLeft: LEVELS[level].takeBacks,
+      touchMove: false,
+      planBuilt: false,
       stars: null,
       outcome: null,
       persona: "club-starter",
+      level,
+      levelChange: null,
+      realBoard: null,
     };
   }
 
@@ -118,6 +164,13 @@ export class LessonController {
 
   get kidColor(): Color {
     return this.kid;
+  }
+  private get cfg() {
+    return LEVELS[this.state.level];
+  }
+  private get stage(): Stage | null {
+    const p = this.state.phase;
+    return p === "guided" || p === "recall" || p === "boss" || p === "free" ? p : null;
   }
 
   dispose() {
@@ -157,9 +210,33 @@ export class LessonController {
     this.game = new Chess(this.node.startingFen);
     this.history = [];
     this.prevPlayedCp = undefined;
+    this.lastOpp = undefined;
+    this.pending = null;
+    this.touchSaid = false;
+    const level = this.deps.level();
     const personas = this.node.bossPersonas;
     const persona: Persona = phase === "boss" ? personas[Math.floor(this.rng() * personas.length)] : "club-starter";
-    this.set({ phase, busy: true, shapes: [], lastMove: undefined, kidMoves: 0, threat: null, stars: null, outcome: null, blunders: 0, meterCp: 0, persona });
+    this.set({
+      phase,
+      level,
+      busy: true,
+      shapes: [],
+      lastMove: undefined,
+      kidMoves: 0,
+      threat: null,
+      hunt: null,
+      offer: false,
+      takeBacksLeft: LEVELS[level].takeBacks,
+      touchMove: phase === "boss" && LEVELS[level].touchMove,
+      planBuilt: false,
+      stars: null,
+      outcome: null,
+      blunders: 0,
+      meterCp: 0,
+      persona,
+      levelChange: null,
+      realBoard: null,
+    });
     this.syncBoard();
     const prompt = phase === "guided" ? this.node.guidedPrompt : phase === "recall" ? this.node.recallPrompt : CORE.bossIntro;
     const said = speak(phase === "guided" ? [CORE.letsBuild, prompt] : prompt);
@@ -174,6 +251,7 @@ export class LessonController {
       return;
     }
     this.set({ busy: false, shapes: this.hints() });
+    this.prefetch(run);
   }
 
   private hints(): DrawableShape[] {
@@ -183,16 +261,25 @@ export class LessonController {
   private playOpponent(san: string) {
     const mv = this.game.move(san);
     this.history.push(mv.san);
+    this.lastOpp = { to: mv.to, captured: mv.captured };
     if (mv.captured) sfx.capture();
     else sfx.move();
     this.syncBoard({ lastMove: [mv.from, mv.to] });
     return mv;
   }
 
+  /** Touch-move: the UI reports the first touch of a piece; the coach explains the rule once. */
+  touched() {
+    if (!this.state.touchMove || this.touchSaid) return;
+    this.touchSaid = true;
+    void speak(CORE.touchMove);
+  }
+
   async kidMove(from: Square, to: Square) {
     const s = this.state;
-    if (s.busy || s.threat || this.game.turn() !== this.kid || !["guided", "recall", "boss", "free"].includes(s.phase)) return;
+    if (s.busy || s.threat || s.offer || this.game.turn() !== this.kid || !this.stage) return;
     const run = this.run;
+    const stage = this.stage;
     const fenBefore = this.game.fen();
     const prevLast = s.lastMove;
     let mv;
@@ -204,50 +291,140 @@ export class LessonController {
     }
     if (mv.captured) sfx.capture();
     else sfx.move();
-    this.syncBoard({ lastMove: [from, to], shapes: [], busy: true });
+    this.syncBoard({ lastMove: [from, to], shapes: [], busy: true, hunt: null });
 
-    const stage: Stage = s.phase === "free" ? "free" : (s.phase as Stage);
-    const g = await gradeMove(this.deps.engine, fenBefore, mv.lan, { node: this.node, stage, prevPlayedCp: this.prevPlayedCp }, COACH);
+    const g = await gradeMove(this.deps.engine, fenBefore, mv.lan, { node: this.node, stage, prevPlayedCp: this.prevPlayedCp, lastOpponentMove: this.lastOpp }, COACH);
     if (run !== this.run) return;
 
+    // Score and sounds.
     let { streak, xp, blunders } = this.state;
-    if (g.verdict === "great" || g.verdict === "gift") {
+    const good = g.verdict === "great" || g.verdict === "gift";
+    if (good) {
       streak += 1;
-      xp += 10 * multiplier(streak);
+      xp += (g.mates ? 50 : 10) * multiplier(streak);
       sfx.chime(multiplier(streak));
-    } else if (g.verdict === "blunder" || g.verdict === "habit") {
+    } else if (g.verdict !== "okay") {
       streak = 0;
-      sfx.retry();
-      if (stage === "boss") blunders += 1;
-    } else if (g.verdict === "off-plan") {
-      sfx.retry();
+      if (g.verdict !== "slip") sfx.retry();
     }
+    if (stage === "boss" && g.serious) blunders += 1;
     this.set({ shapes: g.shapes, streak, xp, blunders });
-    const said = speak(g.line);
 
+    const kind = MISS_KINDS[g.verdict];
+    if (kind && !g.aborted) {
+      this.deps.onMissed({ fen: fenBefore, kidColor: this.kid, kind, playedSan: g.san, bestSan: g.bestSan, nodeId: this.node.id });
+    }
+
+    // Practice stages: show, explain, rewind.
     if (g.undo) {
-      await Promise.all([said, pause(1600)]);
-      if (run !== this.run) return;
-      this.game.undo();
-      this.syncBoard({ lastMove: prevLast, shapes: [...g.shapes.filter((sh) => sh.brush !== "crimson"), ...this.hints()], busy: false });
+      await this.rewind(run, g, prevLast);
       return;
     }
 
-    this.history.push(mv.san);
+    // Boss and free play: a serious mistake offers a take-back.
+    if (g.serious && (stage === "boss" || stage === "free")) {
+      const free = stage === "free";
+      if (free || this.state.takeBacksLeft > 0) {
+        const said = speak([g.line, CORE.takeBackAsk].filter(Boolean) as VoiceLine[]);
+        this.pending = { grade: g, prevLast, said };
+        this.set({ offer: true, busy: false });
+        return;
+      }
+      const said = speak([g.line, CORE.takeBackNone].filter(Boolean) as VoiceLine[]);
+      return this.proceed(run, g, said);
+    }
+
+    return this.proceed(run, g, this.say(g, stage));
+  }
+
+  /** What the coach says after a move that stands. */
+  private say(g: Grade, stage: Stage): Promise<void> {
+    if (g.mates) return Promise.resolve();
+    const practice = stage === "guided" || stage === "recall";
+    let line: VoiceLine | null = null;
+    if (g.verdict === "great" || g.verdict === "gift") {
+      const streak = this.state.streak;
+      if (g.praise) line = g.praise;
+      else if (streak === 5) line = CORE.combo5;
+      else if (streak === 3) line = CORE.combo3;
+      else if (practice && this.node.isThemeMove && g.isTheme && this.themeGreats++ % 2 === 0) line = CORE.plan;
+      else if (this.routineGreats++ % 3 === 0) line = CORE.great[Math.floor(this.routineGreats / 3) % CORE.great.length];
+    } else if (practice || g.verdict === "principle" || (g.verdict === "habit" && g.line)) {
+      // In boss games only principles and habits speak up; misses are saved for review.
+      line = g.line;
+    }
+    return speak(line);
+  }
+
+  /** Practice-stage undo. A blunder plays the opponent's punishing reply first, then rewinds. */
+  private async rewind(run: number, g: Grade, prevLast?: [Square, Square]) {
+    let undos = 1;
+    if (g.verdict === "blunder" && g.refutationUci) {
+      await pause(450);
+      if (run !== this.run) return;
+      try {
+        const r = this.game.move({ from: g.refutationUci.slice(0, 2), to: g.refutationUci.slice(2, 4), promotion: g.refutationUci[4] ?? "q" });
+        if (r.captured) sfx.capture();
+        else sfx.move();
+        this.syncBoard({ lastMove: [r.from, r.to], shapes: g.shapes });
+        undos = 2;
+      } catch {
+        /* the line didn't apply: just explain */
+      }
+    }
+    await Promise.all([speak(g.line), pause(1600)]);
+    if (run !== this.run) return;
+    for (let i = 0; i < undos; i++) this.game.undo();
+    this.syncBoard({ lastMove: prevLast, shapes: [...g.afterShapes, ...this.hints()], busy: false });
+  }
+
+  /** Boss/free: the kid takes the last move back. */
+  acceptTakeBack() {
+    const p = this.pending;
+    if (!this.state.offer || !p) return;
+    this.pending = null;
+    stopSpeaking();
+    this.game.undo();
+    const left = this.state.phase === "boss" ? this.state.takeBacksLeft - 1 : this.state.takeBacksLeft;
+    sfx.move();
+    this.syncBoard({ lastMove: p.prevLast, shapes: p.grade.afterShapes.length ? p.grade.afterShapes : p.grade.shapes, offer: false, takeBacksLeft: left, busy: false });
+  }
+
+  /** Boss/free: the kid keeps the move. */
+  async declineTakeBack() {
+    const p = this.pending;
+    if (!this.state.offer || !p) return;
+    this.pending = null;
+    stopSpeaking();
+    this.set({ offer: false, busy: true });
+    await this.proceed(this.run, p.grade, Promise.resolve());
+  }
+
+  /** The move stands: update the game, maybe end the stage, then the bot replies. */
+  private async proceed(run: number, g: Grade, said: Promise<void>) {
+    const last = this.game.history({ verbose: true }).at(-1);
+    if (last) this.history.push(last.san);
     this.prevPlayedCp = g.aborted ? this.prevPlayedCp : g.playedCp;
     const kidMoves = this.state.kidMoves + 1;
     this.set({ kidMoves, meterCp: g.aborted ? this.state.meterCp : g.playedCp });
 
-    if (this.game.isGameOver()) return this.finishGame(run);
+    if (this.game.isGameOver()) {
+      await said;
+      return this.finishGame(run);
+    }
 
     const p = this.state.phase;
-    if ((p === "guided" || p === "recall") && kidMoves >= this.node.stageMoves[p]) {
+    if (p === "boss" && !this.state.planBuilt && this.node.evaluateStructure(new Chess(this.game.fen()), [...this.history]).achieved) {
+      this.set({ planBuilt: true });
+    }
+    const practiceMoves = p === "guided" ? this.node.stageMoves.guided + this.cfg.guidedExtra : p === "recall" ? this.node.stageMoves.recall : Infinity;
+    if ((p === "guided" || p === "recall") && kidMoves >= practiceMoves) {
       await said;
       await pause(500);
       if (run !== this.run) return;
       return this.startStage(p === "guided" ? "recall" : "boss");
     }
-    if (p === "boss" && kidMoves >= 8) {
+    if (p === "boss" && (kidMoves >= this.state.bossMoves || (this.state.planBuilt && kidMoves >= BOSS_MIN_MOVES))) {
       await said;
       if (run !== this.run) return;
       return this.scoreBoss(run);
@@ -266,6 +443,8 @@ export class LessonController {
       explorer: this.deps.explorer,
       node: this.node,
       rng: this.rng,
+      tempScale: this.cfg.botTempScale,
+      hangBonus: this.cfg.botHangBonus,
     });
     if (run !== this.run || !choice) return;
     await pause(300);
@@ -280,9 +459,28 @@ export class LessonController {
     } else if (dangers.length && this.threatCheckOn()) {
       this.set({ threat: { dangers, tries: 0 }, shapes: [], busy: false });
       void speak(CORE.threatAsk);
+      this.prefetch(run, false);
       return;
     }
     this.set({ busy: false, shapes: this.hints() });
+    this.prefetch(run);
+  }
+
+  /** Start the coach's search of the kid's position now; when it lands, maybe prompt a hunt. */
+  private prefetch(run: number, hunts = true) {
+    const fen = this.game.fen();
+    const a = coachAnalysis(this.deps.engine, fen, COACH);
+    const p = this.state.phase;
+    const on = hunts && (p === "guided" || p === "recall" || (p === "free" && this.cfg.huntsInFreePlay));
+    if (!on) return;
+    void a.then((analysis) => {
+      const s = this.state;
+      if (run !== this.run || this.game.fen() !== fen || s.busy || s.threat || s.offer || s.hunt) return;
+      const hunt = huntFor(fen, analysis, { prevPlayedCp: this.prevPlayedCp, last: this.lastOpp, withRecapture: s.phase === "guided" });
+      if (!hunt) return;
+      this.set({ hunt, shapes: [...hunt.shapes, ...s.shapes] });
+      void speak(hunt.line);
+    });
   }
 
   /** Always on while learning; fades as the kid keeps spotting threats; never in boss games. */
@@ -290,8 +488,9 @@ export class LessonController {
     const p = this.state.phase;
     if (p !== "guided" && p !== "recall") return false;
     const streak = this.deps.threatStreak();
-    if (streak < 3) return true;
-    return this.rng() < (streak < 8 ? 0.35 : 0.15);
+    const c = this.cfg;
+    if (streak < c.threatAlwaysUntil) return true;
+    return this.rng() < (streak < 8 ? c.threatLaterChance[0] : c.threatLaterChance[1]);
   }
 
   tapSquare(sq: Square) {
@@ -308,15 +507,15 @@ export class LessonController {
     }
     sfx.retry();
     void speak(CORE.threatWrong);
+    if (t.tries === 0) this.deps.onMissed({ fen: this.game.fen(), kidColor: this.kid, kind: "threat", playedSan: "", bestSan: null, nodeId: this.node.id });
     const arrows: DrawableShape[] = t.dangers.flatMap((d) => d.attackers.map((a) => ({ orig: a, dest: d.square, brush: "crimson" as const })));
     this.set({ threat: { ...t, tries: t.tries + 1 }, shapes: arrows });
   }
 
   private computeStars(): StarResult {
     const eval_ = this.state.meterCp;
-    const structure = this.node.evaluateStructure(new Chess(this.game.fen()), [...this.history]);
     const safe = eval_ >= -120;
-    const plan = structure.achieved;
+    const plan = this.state.planBuilt || this.node.evaluateStructure(new Chess(this.game.fen()), [...this.history]).achieved;
     const ready = eval_ >= (this.kid === "w" ? -25 : -55) && this.state.blunders === 0;
     return { safe, plan, ready, total: [safe, plan, ready].filter(Boolean).length };
   }
@@ -324,9 +523,10 @@ export class LessonController {
   private async scoreBoss(run: number) {
     const stars = this.computeStars();
     this.set({ phase: "boss-result", stars, busy: true, shapes: this.node.evaluateStructure(new Chess(this.game.fen()), [...this.history]).celebrationShapes ?? [] });
-    this.deps.onFinished(stars.total, this.state.persona, this.state.xp);
-    await speak(CORE.bossMove8);
+    const levelChange = this.deps.onFinished(stars.total, this.state.persona, this.state.xp);
+    await speak(CORE.bossDone);
     for (let i = 0; i < stars.total; i++) {
+      if (run !== this.run) return;
       sfx.star();
       await pause(350);
     }
@@ -334,33 +534,93 @@ export class LessonController {
     if (run !== this.run) return;
     await speak(CORE.stars[stars.total]);
     if (run !== this.run) return;
-    this.set({ busy: false });
+    if (levelChange === "up") await speak(CORE.levelUp);
+    if (run !== this.run) return;
+    this.set({ busy: false, levelChange, level: this.deps.level() });
   }
 
-  /** "Keep playing to checkmate!" after the boss spar. */
+  /** "Keep playing to checkmate!" after the boss game. */
   async keepPlaying() {
     if (this.state.phase !== "boss-result") return;
     const run = ++this.run;
-    this.set({ phase: "free", shapes: [], busy: true });
+    this.set({ phase: "free", shapes: [], busy: true, touchMove: false });
     await speak(CORE.keepPlaying);
     if (run !== this.run) return;
     if (this.game.turn() !== this.kid) await this.botMove(run);
-    else this.set({ busy: false });
+    else {
+      this.set({ busy: false });
+      this.prefetch(run);
+    }
   }
 
   private async finishGame(run: number) {
     const outcome = this.game.isCheckmate() ? (this.game.turn() === this.kid ? "lost" : "won") : "draw";
     if (this.state.phase === "boss") {
-      // The game ended before move 8: still award stars for the boss game.
+      // The game ended before the boss count: still award stars for the boss game.
       const stars = this.computeStars();
       this.set({ stars });
       this.deps.onFinished(outcome === "won" ? 3 : stars.total, this.state.persona, this.state.xp);
     }
-    this.set({ phase: "game-over", outcome, busy: true });
+    this.set({ phase: "game-over", outcome, busy: true, offer: false, hunt: null });
     if (outcome === "won") sfx.fanfare();
     await speak(outcome === "won" ? CORE.won : outcome === "lost" ? CORE.lost : CORE.draw);
     if (run !== this.run) return;
     this.set({ busy: false });
+  }
+
+  // --- "Now set it up on your real board!" ---
+
+  /** The world's dream setup, from the plugin's recipe (or this node's blueprint). */
+  private recipeMoves(): { start: string; moves: string[] } {
+    if (this.plugin.recipe) return { start: START_FEN, moves: sanList(this.plugin.recipe) };
+    return { start: this.node.startingFen, moves: this.node.blueprintSteps.map((s) => s.moveSan) };
+  }
+
+  async startRealBoard() {
+    const run = ++this.run;
+    stopSpeaking();
+    const { start, moves } = this.recipeMoves();
+    this.game = new Chess(start);
+    this.realMoves = moves;
+    const total = moves.filter((_, i) => (new Chess(start).turn() === "w" ? i % 2 === 0 : i % 2 === 1) === (this.kid === "w")).length;
+    this.set({ phase: "real-board", busy: true, shapes: [], lastMove: undefined, hunt: null, offer: false, realBoard: { step: 0, total, done: false } });
+    this.syncBoard();
+    await speak(CORE.realBoard);
+    if (run !== this.run) return;
+    await this.realBoardAdvance(run);
+  }
+
+  /** Play opponent moves automatically, then show an arrow for the kid's next move. */
+  private async realBoardAdvance(run: number) {
+    while (this.game.history().length < this.realMoves.length && this.game.turn() !== this.kid) {
+      await pause(500);
+      if (run !== this.run) return;
+      const mv = this.game.move(this.realMoves[this.game.history().length]);
+      sfx.move();
+      this.syncBoard({ lastMove: [mv.from, mv.to] });
+    }
+    const next = this.realMoves[this.game.history().length];
+    const rb = this.state.realBoard!;
+    if (!next) {
+      this.set({ realBoard: { ...rb, done: true }, shapes: [], busy: false });
+      await speak(CORE.realBoardDone);
+      return;
+    }
+    const mv = new Chess(this.game.fen()).move(next);
+    this.set({ shapes: [{ orig: mv.from, dest: mv.to, brush: "sapphire" }], busy: false });
+  }
+
+  /** The kid made the move on the real board: show it here too. */
+  async realBoardNext() {
+    const rb = this.state.realBoard;
+    if (this.state.phase !== "real-board" || !rb || rb.done || this.state.busy) return;
+    const run = this.run;
+    const next = this.realMoves[this.game.history().length];
+    if (!next) return;
+    const mv = this.game.move(next);
+    sfx.move();
+    this.syncBoard({ lastMove: [mv.from, mv.to], shapes: [], busy: true, realBoard: { ...rb, step: rb.step + 1 } });
+    await this.realBoardAdvance(run);
   }
 
   /** For the UI: which plugin this lesson belongs to. */

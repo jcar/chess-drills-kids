@@ -31,6 +31,8 @@ export interface ChessgroundBoardProps {
   check?: boolean;
   shapes?: DrawableShape[];
   onMove?: (from: Square, to: Square) => void;
+  /** A square was selected (tap or start of a drag). Used for touch-move. */
+  onSelect?: (sq: Square) => void;
   /** When set, the board takes square taps instead of moves (Threat Check). */
   onSquareTap?: (sq: Square) => void;
 }
@@ -41,8 +43,10 @@ export function ChessgroundBoard(props: ChessgroundBoardProps) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const onMove = useRef(props.onMove);
+  const onSelect = useRef(props.onSelect);
   useEffect(() => {
     onMove.current = props.onMove;
+    onSelect.current = props.onSelect;
   });
 
   useEffect(() => {
@@ -56,6 +60,7 @@ export function ChessgroundBoard(props: ChessgroundBoardProps) {
       draggable: { enabled: true, showGhost: true },
       selectable: { enabled: true },
       drawable: { enabled: false, visible: true, brushes: BRUSHES as never },
+      events: { select: (key) => onSelect.current?.(key as Square) },
     });
     return () => api.current?.destroy();
   }, []);

@@ -2,7 +2,8 @@
 // reading: icons, the coach's voice, and arrows on the board.
 
 import confetti from "canvas-confetti";
-import { Brain, Eye, Hand, Hammer, Crown, Play, RotateCcw, Swords, Volume1, Volume2, VolumeX, X, Star, Flame } from "lucide-react";
+import { ArrowRight, Brain, Eye, Flame, Gift, Grid3x3, Hand, Hammer, Crown, Play, RotateCcw, Swords, Undo2, Volume1, Volume2, VolumeX, X, Star, TrendingUp } from "lucide-react";
+import type { Square } from "chess.js";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { OpeningNode, OpeningPlugin } from "../../plugins/types.ts";
 import { LessonController, multiplier, type Phase } from "../../game/LessonController.ts";
@@ -10,7 +11,7 @@ import { getEngine } from "../../engine/StockfishWorkerClient.ts";
 import { loadExplorer, type ExplorerTree } from "../../engine/explorer.ts";
 import { replayLast, useSpeaking } from "../../audio/VoiceCoach.ts";
 import { settingsStore, useLocalStore } from "../../store/localStore.ts";
-import { addXp, profilesStore, recordNodeResult, recordThreatSpot } from "../../store/useProfileStore.ts";
+import { activeProfile, addXp, recordMissed, recordNodeResult, recordPlayDay, recordThreatSpot } from "../../store/useProfileStore.ts";
 import { ChessgroundBoard } from "../board/ChessgroundBoard.tsx";
 import { AdvantageMeter } from "./AdvantageMeter.tsx";
 import { rngFromUrl } from "../../game/rng.ts";
@@ -19,7 +20,7 @@ const STAGES: { phase: Phase[]; icon: typeof Eye; label: string }[] = [
   { phase: ["blueprint"], icon: Eye, label: "Watch" },
   { phase: ["guided"], icon: Hand, label: "Build" },
   { phase: ["recall"], icon: Brain, label: "Remember" },
-  { phase: ["boss", "boss-result", "free", "game-over"], icon: Swords, label: "Boss" },
+  { phase: ["boss", "boss-result", "free", "game-over", "real-board"], icon: Swords, label: "Boss" },
 ];
 
 export function LessonRunner({ plugin, node, onExit }: { plugin: OpeningPlugin; node: OpeningNode; onExit: () => void }) {
@@ -32,10 +33,6 @@ export function LessonRunner({ plugin, node, onExit }: { plugin: OpeningPlugin; 
   return <Lesson plugin={plugin} node={node} explorer={explorer} onExit={onExit} />;
 }
 
-function activeThreatStreak() {
-  const s = profilesStore.getSnapshot();
-  return s.profiles.find((p) => p.id === s.activeId)?.threatStreak ?? 0;
-}
 
 function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; node: OpeningNode; explorer: ExplorerTree | null; onExit: () => void }) {
   const ctl = useMemo(
@@ -43,11 +40,13 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
       new LessonController(plugin, node, {
         engine: getEngine(),
         explorer,
-        threatStreak: activeThreatStreak,
+        level: () => activeProfile().level,
+        threatStreak: () => activeProfile().threatStreak,
         onThreatSpot: recordThreatSpot,
+        onMissed: recordMissed,
         onFinished: (stars, persona, xp) => {
-          recordNodeResult(node.id, stars, persona === "tournament-challenger");
           addXp(xp);
+          return recordNodeResult(node.id, stars, persona === "tournament-challenger");
         },
         rng: rngFromUrl(),
       }),
@@ -57,7 +56,18 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
   const settings = useLocalStore(settingsStore);
   const speaking = useSpeaking();
 
+  // Touch-move: the piece the kid touched first (reset whenever the position changes).
+  const [touched, setTouched] = useState<{ fen: string; sq: Square } | null>(null);
+  const touchedSq = touched?.fen === s.fen ? touched.sq : null;
+  const dests = s.touchMove && touchedSq ? new Map([[touchedSq, s.dests.get(touchedSq) ?? []]]) : s.dests;
+  const onSelect = (sq: Square) => {
+    if (!s.touchMove || touchedSq || s.busy || s.offer || !s.dests.get(sq)?.length) return;
+    setTouched({ fen: s.fen, sq });
+    ctl.touched();
+  };
+
   useEffect(() => {
+    recordPlayDay();
     void getEngine().warmUp();
     void ctl.startBlueprint();
     return () => ctl.dispose();
@@ -69,6 +79,7 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
 
   const stageIndex = STAGES.findIndex((st) => st.phase.includes(s.phase));
   const playing = ["guided", "recall", "boss", "free"].includes(s.phase);
+  const HuntIcon = s.hunt?.kind === "mate" ? Crown : s.hunt?.kind === "recapture" ? RotateCcw : Gift;
   const kid = ctl.kidColor;
   const accent = { emerald: "bg-emerald-500", amber: "bg-amber-500", sapphire: "bg-blue-500", crimson: "bg-rose-600" }[plugin.accentTheme];
 
@@ -80,6 +91,10 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
       data-busy={s.busy ? "1" : "0"}
       data-fen={s.fen}
       data-dangers={s.threat?.dangers.map((d) => d.square).join(" ") ?? ""}
+      data-hunt={s.hunt?.kind ?? ""}
+      data-answers={s.hunt?.answers.join(" ") ?? ""}
+      data-offer={s.offer ? "1" : "0"}
+      data-touch={s.touchMove ? "1" : "0"}
     >
       {/* Board */}
       <div className="board-stage flex-1">
@@ -88,12 +103,13 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
             fen={s.fen}
             orientation={kid}
             turnColor={s.fen.split(" ")[1] === "b" ? "b" : "w"}
-            movableColor={playing && !s.busy ? kid : null}
-            dests={s.dests}
+            movableColor={playing && !s.busy && !s.offer ? kid : null}
+            dests={dests}
             lastMove={s.lastMove}
             shapes={s.shapes}
             onMove={(from, to) => void ctl.kidMove(from, to)}
             onSquareTap={s.threat ? (sq) => ctl.tapSquare(sq) : undefined}
+            onSelect={onSelect}
           />
         </div>
       </div>
@@ -134,9 +150,42 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
 
         {(s.phase === "boss" || s.phase === "free" || s.phase === "boss-result") && <AdvantageMeter cp={s.meterCp} kidColor={kid} />}
 
+        {s.phase === "boss" && (
+          <div className="flex flex-col items-center gap-2">
+            <div className="flex flex-wrap justify-center gap-1.5" aria-label={`move ${s.kidMoves} of ${s.bossMoves}`}>
+              {Array.from({ length: s.bossMoves }, (_, i) => (
+                <div key={i} className={`h-3.5 w-3.5 rounded-full ${i < s.kidMoves ? "bg-amber-400" : "bg-slate-700"}`} />
+              ))}
+            </div>
+            <div className="flex items-center gap-1 text-amber-300" aria-label={`${s.takeBacksLeft} take-backs left`}>
+              {Array.from({ length: s.takeBacksLeft }, (_, i) => (
+                <Undo2 key={i} size={22} />
+              ))}
+              {s.touchMove && <Hand size={22} className="ml-2 text-sky-300" aria-label="touch-move" />}
+            </div>
+          </div>
+        )}
+
         {s.threat && (
           <div className="flex items-center gap-3 rounded-2xl bg-rose-600/90 px-4 py-3 text-xl font-black" role="status">
             <Eye size={30} /> Tap the piece in danger!
+          </div>
+        )}
+
+        {s.hunt && !s.threat && (
+          <div className="flex items-center gap-3 rounded-2xl bg-amber-500/90 px-4 py-3 text-xl font-black text-slate-900" role="status">
+            <HuntIcon size={30} /> {s.hunt.kind === "mate" ? "Find checkmate!" : s.hunt.kind === "recapture" ? "Take it back!" : "Find the free piece!"}
+          </div>
+        )}
+
+        {s.offer && (
+          <div className="flex gap-3" role="group" aria-label="take it back?">
+            <button className="btn flex flex-1 items-center justify-center gap-2 bg-amber-500 text-xl text-slate-900" onClick={() => ctl.acceptTakeBack()} aria-label="take it back">
+              <Undo2 size={30} /> Undo
+            </button>
+            <button className="btn flex flex-1 items-center justify-center gap-2 bg-slate-700 text-xl" onClick={() => void ctl.declineTakeBack()} aria-label="keep my move">
+              <Play size={28} /> Keep
+            </button>
           </div>
         )}
 
@@ -163,12 +212,39 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
                   <Star key={i} size={56} className={on ? "fill-amber-400 text-amber-400" : "text-slate-600"} />
                 ))}
               </div>
+              {s.levelChange === "up" && (
+                <div className="flex items-center justify-center gap-2 text-xl font-black text-emerald-300">
+                  <TrendingUp size={28} /> Level up!
+                </div>
+              )}
               <button className="btn flex items-center justify-center gap-3 bg-amber-500 text-2xl text-slate-900" onClick={onExit} disabled={s.busy}>
                 <Crown size={28} /> Claim crown
+              </button>
+              <button className="btn flex items-center justify-center gap-3 bg-emerald-700 text-xl" onClick={() => void ctl.startRealBoard()} disabled={s.busy} aria-label="set it up on a real board">
+                <Grid3x3 size={26} /> Real board
               </button>
               <button className="btn flex items-center justify-center gap-3 bg-sky-600 text-xl" onClick={() => void ctl.keepPlaying()} disabled={s.busy}>
                 <Play size={26} /> Keep playing to checkmate!
               </button>
+            </>
+          )}
+
+          {s.phase === "real-board" && s.realBoard && (
+            <>
+              <div className="flex flex-wrap justify-center gap-1.5" aria-label={`step ${s.realBoard.step} of ${s.realBoard.total}`}>
+                {Array.from({ length: s.realBoard.total }, (_, i) => (
+                  <div key={i} className={`h-4 w-4 rounded-full ${i < s.realBoard!.step ? "bg-emerald-400" : "bg-slate-700"}`} />
+                ))}
+              </div>
+              {!s.realBoard.done ? (
+                <button className="btn flex items-center justify-center gap-3 bg-emerald-500 text-2xl text-slate-900" onClick={() => void ctl.realBoardNext()} disabled={s.busy} aria-label="I did it, next move">
+                  <ArrowRight size={30} /> Next
+                </button>
+              ) : (
+                <button className="btn flex items-center justify-center gap-3 bg-amber-500 text-2xl text-slate-900" onClick={onExit}>
+                  <Crown size={28} /> Done
+                </button>
+              )}
             </>
           )}
 

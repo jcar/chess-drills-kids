@@ -95,3 +95,21 @@ describe("threats", () => {
     for (const l of ALL_THREAT_LINES) expect(wordCount(l.voiceText)).toBeLessThanOrEqual(MAX_WORDS);
   });
 });
+
+describe("bots that leave pieces hanging (round 2)", () => {
+  const pos = after("d4 Nf6 Bf4 Ne4 e3");
+  const move = (san: string) => new Chess(pos).moves({ verbose: true }).find((m) => m.san === san)!;
+
+  it("hangValue spots a move that leaves a knight en prise", async () => {
+    const { hangValue } = await import("../KidBotAdapter.ts");
+    expect(hangValue(new Chess(pos), move("Ng5"))).toBe(3);
+    expect(hangValue(new Chess(pos), move("e6"))).toBe(0);
+  });
+
+  it("the scholastic bot hangs a piece when its dice say so; the challenger never does", async () => {
+    const hang = await chooseBotMove({ fen: pos, persona: "scholastic", rng: () => 0 });
+    expect(hang?.source).toBe("random");
+    expect(PERSONAS.scholastic.hangRate).toBeGreaterThan(PERSONAS["club-starter"].hangRate);
+    expect(PERSONAS["tournament-challenger"].hangRate).toBe(0);
+  });
+});
