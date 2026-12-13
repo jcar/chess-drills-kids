@@ -1,12 +1,60 @@
-// The London Fortress (White). SPEC §7.1. Milestone 1 ships node 1.1; nodes
-// 1.2–1.5 arrive in Milestone 2.
+// The London Fortress (White). SPEC §7.1, round 2 (§12).
+//
+// Every taught line was run through Stockfish (depth 14) before it was written
+// here; `npm run validate` re-checks engineCheckedLines, which include every
+// blueprint, every branch we teach and every review drill with its answer.
+// Engine findings that shaped the lessons are noted next to the node.
 
-import type { OpeningNode, OpeningPlugin, VoiceLine } from "../../types.ts";
-import { START_FEN } from "../../../chess/position.ts";
+import type { BlueprintStep, DrawableShape, OpeningNode, OpeningPlugin, VoiceLine } from "../../types.ts";
+import { START_FEN, after } from "../../../chess/position.ts";
 import { assets } from "./assets.ts";
-import { LINES, e3BeforeBishop, gateHints, gateStructure, isLondonMove } from "./predicates.ts";
+import {
+  CHAOS_PLAN,
+  FORTRESS_PLAN,
+  HIDEOUT_PLAN,
+  LINES,
+  PYRAMID_PLAN,
+  e3BeforeBishop,
+  gateHints,
+  habits,
+  isChaosMove,
+  isLondonMove,
+  londonHints,
+  londonPraise,
+  londonStructure,
+  nc3BlocksPyramid,
+  praiseLines,
+  type PraiseIdea,
+} from "./predicates.ts";
 
 const v = (voiceId: string, voiceText: string): VoiceLine => ({ voiceId: `london-system.${voiceId}`, voiceText });
+
+/** A blueprint from a move list; `say` puts a voice line (and arrow) on chosen plies, by SAN index. */
+function blueprint(moves: string, say: Record<number, [VoiceLine, DrawableShape[]?]>, from = START_FEN): BlueprintStep[] {
+  const sans = moves.split(/\s+/);
+  after(moves, from); // throws on a typo
+  return sans.map((moveSan, i) => ({ moveSan, voice: say[i]?.[0], shapes: say[i]?.[1] ?? [] }));
+}
+
+/** A review drill: a position (moves from the node start, kid to move) and the plan move the hint shows. */
+export type Drill = [position: string, answer: string];
+
+const drillLines = (drills: Drill[]) => drills.map(([pos, answer]) => `${pos} ${answer}`);
+
+const ALL_IDEAS: PraiseIdea[] = ["center", "bishop-first", "door", "knights", "pyramid", "other-bishop", "castle", "house", "escape", "guard", "recapture", "free", "queen-kick", "block"];
+
+// --- 1.1 Escape the Gate -----------------------------------------------------
+
+const GATE_IDEAS: PraiseIdea[] = ["center", "bishop-first", "door", "knights", "other-bishop", "castle"];
+const GATE_DRILLS: Drill[] = [
+  ["d4 d5", "Bf4"],
+  ["d4 Nf6", "Bf4"],
+  ["d4 d5 Bf4 Nf6", "e3"],
+  ["d4 d5 Bf4 Nc6", "e3"],
+  ["d4 d5 Bf4 Nf6 e3 e6", "Nf3"],
+  ["d4 d5 Bf4 Nf6 e3 e6 Nf3 Be7", "Bd3"],
+  ["d4 d5 Bf4 Nf6 e3 e6 Nf3 Be7 Bd3 O-O", "O-O"],
+];
 
 const escapeTheGate: OpeningNode = {
   id: "london-system.escape-the-gate",
@@ -42,11 +90,301 @@ const escapeTheGate: OpeningNode = {
   opponentBranchBiases: [{ at: "d4", bonusesCp: { d5: 60, Nf6: 40, e6: 30 } }],
   isThemeMove: isLondonMove,
   detectHabitTrap: e3BeforeBishop,
-  evaluateStructure: gateStructure(START_FEN),
+  evaluateStructure: londonStructure(START_FEN, "bishop-first"),
+  praise: londonPraise(GATE_IDEAS),
+  bossMoves: 12,
+  reviewDrills: GATE_DRILLS.map(([pos]) => pos),
   guidedHintShapes: gateHints,
-  bossPersonas: ["club-starter", "queen-rusher"],
-  engineCheckedLines: ["d4 d5 Bf4 Nf6 e3 e6 Nf3 Be7 Bd3 O-O O-O", "d4 Nf6 Bf4 d5 e3 e6 Nf3", "d4 e6 Bf4 d5 e3 Nf6 Nf3"],
-  extraLines: [LINES.e3TrapsBishop],
+  bossPersonas: ["club-starter", "queen-rusher", "scholastic"],
+  engineCheckedLines: ["d4 d5 Bf4 Nf6 e3 e6 Nf3 Be7 Bd3 O-O O-O", "d4 Nf6 Bf4 d5 e3 e6 Nf3", "d4 e6 Bf4 d5 e3 Nf6 Nf3", ...drillLines(GATE_DRILLS)],
+  extraLines: [LINES.e3TrapsBishop, ...praiseLines(GATE_IDEAS)],
+};
+
+// --- 1.2 Pawn Pyramid ---------------------------------------------------------
+// Engine findings:
+//  • Their queen on the b-file side (…c5 + …Qb6): the queen steps beside (Qc2) when the
+//    king's knight is out; with the queen's knight on d2 instead, in front (Qb3) is better.
+//    Leaving the pawn (Nbd2 Qxb2) is a gambit the engine allows but no 6-year-old should.
+//  • …cxd4: take back with the e-pawn (best). After that the f4 bishop has no pawn guard,
+//    so when …Bd6 offers a trade, trade first: castling there drops the bishop (−6 pawns).
+//  • …Bf5 with the knight on d2: the queen can't reach the d3 square, so a bishop there is
+//    only safe while the side pawn can take back (cxd3). With the pawn already on c3 it
+//    just hangs (Bd3?? Bxd3 loses a piece).
+
+const PYRAMID_IDEAS: PraiseIdea[] = ["center", "bishop-first", "door", "pyramid", "knights", "other-bishop", "castle", "guard", "recapture"];
+const PYRAMID_DRILLS: Drill[] = [
+  ["d4 d5 Bf4 Nf6 e3 c5", "c3"],
+  ["d4 d5 Bf4 Nf6 e3 c5 c3 Nc6", "Nf3"],
+  ["d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nf3 Qb6", "Qc2"],
+  ["d4 d5 Bf4 Nf6 e3 c5 c3 Qb6", "Qc2"],
+  ["d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nf3 cxd4", "exd4"],
+  ["d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nf3 cxd4 exd4 Bg4", "Nbd2"],
+  ["d4 d5 Bf4 Nf6 e3 Bf5 Nf3 e6 Nbd2 c5 Bd3 Bxd3", "cxd3"],
+  ["d4 d5 Bf4 Nf6 e3 e6 Nf3 Bd6 Bd3 Bxf4", "exf4"],
+];
+
+const pawnPyramid: OpeningNode = {
+  id: "london-system.pawn-pyramid",
+  order: 2,
+  title: "Pawn Pyramid",
+  shortLabel: "Pyramid",
+  kind: "concept",
+  startingFen: START_FEN,
+  blueprintSteps: blueprint("d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nf3 cxd4 exd4 Bg4 Nbd2 e6 Bd3 Bd6 Bxd6 Qxd6 O-O", {
+    5: [v("pyramid.bp.c5", "Their side pawn pokes at your center pawn."), [{ orig: "c5", dest: "d4", brush: "crimson" }]],
+    6: [
+      v("pyramid.bp.c3", "Pawn Pyramid! Three pawns hold hands and guard the middle."),
+      [
+        { orig: "c3", brush: "gold" },
+        { orig: "d4", brush: "gold" },
+        { orig: "e3", brush: "gold" },
+      ],
+    ],
+    8: [v("pyramid.bp.nf3", "Knight out toward the middle."), [{ orig: "g1", dest: "f3", brush: "emerald" }]],
+    10: [v("pyramid.bp.exd4", "They took a pawn. Take it back!"), [{ orig: "e3", dest: "d4", brush: "emerald" }]],
+    12: [v("pyramid.bp.nbd2", "The other knight tucks in behind your pawns."), [{ orig: "b1", dest: "d2", brush: "emerald" }]],
+    14: [v("pyramid.bp.bd3", "Other bishop out, ready to castle."), [{ orig: "f1", dest: "d3", brush: "emerald" }]],
+    15: [v("pyramid.bp.bd6", "Their bishop wants to fight yours."), [{ orig: "d6", dest: "f4", brush: "crimson" }]],
+    16: [v("pyramid.bp.bxd6", "Trade first! Three points for three points."), [{ orig: "f4", dest: "d6", brush: "gold" }]],
+    18: [v("pyramid.bp.castle", "Castle! Pyramid built, pieces out, king safe."), [{ orig: "e1", dest: "g1", brush: "gold" }]],
+  }),
+  blueprintOutro: v("pyramid.outro", "Build the pyramid. If they take a pawn, take it back!"),
+  guidedPrompt: v("pyramid.guided", "Build the Pawn Pyramid, then bring both knights out."),
+  recallPrompt: v("pyramid.recall", "No hints now. Build your pyramid and watch their queen!"),
+  stageMoves: { guided: 6, recall: 6 },
+  opponentBranchBiases: [
+    { at: "d4", bonusesCp: { d5: 80, Nf6: 20 } },
+    { at: "d4 d5 Bf4", bonusesCp: { Nf6: 70, e6: 20 } },
+    { at: "d4 d5 Bf4 Nf6 e3", bonusesCp: { c5: 120, e6: 30, Bf5: 30 } },
+    { at: "d4 d5 Bf4 Nf6 e3 c5 c3", bonusesCp: { Nc6: 60, Qb6: 80 } },
+    { at: "d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nf3", bonusesCp: { Qb6: 100, cxd4: 90 } },
+    { at: "d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2", bonusesCp: { Qb6: 90, cxd4: 90 } },
+    { at: "d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nf3 cxd4 exd4", bonusesCp: { Bg4: 60, Bf5: 60 } },
+    { at: "d4 d5 Bf4 Nf6 e3 e6 Nf3", bonusesCp: { Bd6: 80, c5: 40 } },
+  ],
+  isThemeMove: isLondonMove,
+  detectHabitTrap: habits(e3BeforeBishop, nc3BlocksPyramid),
+  evaluateStructure: londonStructure(START_FEN, "pyramid"),
+  praise: londonPraise(PYRAMID_IDEAS),
+  bossMoves: 12,
+  reviewDrills: PYRAMID_DRILLS.map(([pos]) => pos),
+  guidedHintShapes: londonHints(PYRAMID_PLAN),
+  bossPersonas: ["club-starter", "pawn-grabber", "scholastic"],
+  engineCheckedLines: [
+    "d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nf3 cxd4 exd4 Bg4 Nbd2 e6 Bd3 Bd6 Bxd6 Qxd6 O-O",
+    "d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 Qb6 Qb3",
+    "d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 cxd4 exd4",
+    "d4 d5 Bf4 Nf6 e3 e6 Nf3 Bd6 Bd3 Bxf4 exf4 O-O O-O",
+    "d4 d5 Bf4 Nf6 e3 e6 Nf3 Bd6 Bxd6 Qxd6 Nbd2 O-O Bd3 c5 c3 Nc6 O-O",
+    "d4 d5 Bf4 Nc6 e3 Nf6 c3 Bf5 Nf3 e6 Nbd2",
+    ...drillLines(PYRAMID_DRILLS),
+  ],
+  extraLines: [LINES.e3TrapsBishop, LINES.nc3BlocksPyramid, ...praiseLines(PYRAMID_IDEAS)],
+};
+
+// --- 1.3 Bishop's Little House -----------------------------------------------
+// Starts after 1.d4 d5 2.Bf4 Nf6 3.e3 (1.1 and 1.2 drill the start), Black to move.
+// Engine findings:
+//  • …Nh5 chasing the bishop: with the little house built, Bh2 is best. Without it,
+//    Be5 is best and Bg5 is fine; Bg3 (allowing …Nxg3) was about a third of a pawn
+//    worse at depth 14, so we don't teach it here.
+//  • The little house isn't always right: after the dark bishops are traded it just
+//    loses time, and against …Nc6 with …Bf5 it costs over half a pawn. The hint only
+//    shows it while the bishop is out and their knight can chase it.
+
+const HIDEOUT_START = after("d4 d5 Bf4 Nf6 e3");
+const HIDEOUT_IDEAS: PraiseIdea[] = ["house", "escape", "knights", "other-bishop", "castle", "pyramid", "recapture"];
+const HIDEOUT_DRILLS: Drill[] = [
+  ["e6 Nf3 Be7", "h3"],
+  ["g6 Nf3 Bg7", "h3"],
+  ["e6 Nf3 Be7 h3 O-O Bd3 Nh5", "Bh2"],
+  ["g6 Nf3 Bg7 h3 Nh5", "Bh2"],
+  ["e6 Nf3 Nh5", "Be5"],
+  ["e6 Nf3 Be7 h3 O-O", "Bd3"],
+  ["e6 Nf3 Bd6", "Bxd6"],
+];
+
+const bishopHideoutCastle: OpeningNode = {
+  id: "london-system.bishop-hideout-castle",
+  order: 3,
+  title: "Bishop's Little House",
+  shortLabel: "Hideout",
+  kind: "concept",
+  startingFen: HIDEOUT_START,
+  blueprintSteps: blueprint(
+    "e6 Nf3 Be7 h3 O-O Bd3 Nh5 Bh2 c5 c3 Nc6 Nbd2 Nf6 O-O",
+    {
+      3: [
+        v("hideout.bp.h3", "Tiny pawn step. Now your bishop has a little house!"),
+        [
+          { orig: "h2", dest: "h3", brush: "emerald" },
+          { orig: "h2", brush: "gold" },
+        ],
+      ],
+      5: [v("hideout.bp.bd3", "Other bishop out, so the king can castle."), [{ orig: "f1", dest: "d3", brush: "emerald" }]],
+      6: [v("hideout.bp.nh5", "Their knight chases your bishop!"), [{ orig: "h5", dest: "f4", brush: "crimson" }]],
+      7: [v("hideout.bp.bh2", "Bishop hops into its little house. Safe!"), [{ orig: "f4", dest: "h2", brush: "gold" }]],
+      9: [v("hideout.bp.c3", "The pyramid pawn joins in."), [{ orig: "c2", dest: "c3", brush: "emerald" }]],
+      13: [v("hideout.bp.castle", "Castle! Bishop safe, king safe."), [{ orig: "e1", dest: "g1", brush: "gold" }]],
+    },
+    HIDEOUT_START,
+  ),
+  blueprintOutro: v("hideout.outro", "Little house for the bishop, other bishop out, then castle!"),
+  guidedPrompt: v("hideout.guided", "Make a little house for your bishop, then castle!"),
+  recallPrompt: v("hideout.recall", "No hints now. Keep your bishop safe and castle!"),
+  stageMoves: { guided: 5, recall: 6 },
+  opponentBranchBiases: [
+    { at: "", bonusesCp: { e6: 90, g6: 70 } },
+    { at: "e6 Nf3", bonusesCp: { Be7: 50, Nh5: 60, Bd6: 40 } },
+    { at: "e6 Nf3 Be7 h3", bonusesCp: { "O-O": 60, Nh5: 40 } },
+    { at: "e6 Nf3 Be7 h3 O-O Bd3", bonusesCp: { Nh5: 120 } },
+    { at: "g6 Nf3", bonusesCp: { Bg7: 90 } },
+    { at: "g6 Nf3 Bg7 h3", bonusesCp: { Nh5: 120 } },
+  ],
+  isThemeMove: isLondonMove,
+  evaluateStructure: londonStructure(HIDEOUT_START, "hideout"),
+  praise: londonPraise(HIDEOUT_IDEAS),
+  bossMoves: 12,
+  reviewDrills: HIDEOUT_DRILLS.map(([pos]) => pos),
+  guidedHintShapes: londonHints(HIDEOUT_PLAN),
+  bossPersonas: ["club-starter", "queen-rusher", "tournament-challenger"],
+  engineCheckedLines: [
+    "e6 Nf3 Be7 h3 O-O Bd3 Nh5 Bh2 c5 c3 Nc6 Nbd2 Nf6 O-O",
+    "g6 Nf3 Bg7 h3 Nh5 Bh2 O-O Be2 c5 O-O",
+    "e6 Nf3 Nh5 Bg5 Be7 Bxe7 Qxe7",
+    "Bf5 Nf3 e6 h3 Bd6 Bxd6 Qxd6 Bd3 Bxd3 Qxd3 O-O O-O",
+    "Bg4 Nf3 e6 h3 Bh5 Nbd2",
+    "e6 Nf3 Bd6 Bg3 O-O Bd3",
+    "e6 Nf3 Bd6 Bxd6 Qxd6 Nbd2 O-O Bd3 c5 c3 Nc6 O-O",
+    ...drillLines(HIDEOUT_DRILLS),
+  ],
+  extraLines: praiseLines(HIDEOUT_IDEAS),
+};
+
+// --- 1.4 Chaos Punisher -------------------------------------------------------
+// Engine findings:
+//  • 1…e5 2.dxe5 wins a pawn, but then the London autopilot (e3) is a mistake in
+//    several lines (−0.7 to −1 pawn): develop the knights, guard the extra pawn, chase
+//    the queen. Against 3…Qe7 the knight to c3 is too slow (−0.6); the bishop guards.
+//  • 4.Bf4 Qb4+: only the bishop block (Bd2) is good; c3 or the knight block drops the
+//    f4 bishop to the queen. If the queen then grabs the side pawn: knight to c3, and
+//    after …Bb4 the rook chases the queen (both only-moves).
+//  • Early queen raids (1…e6 2.Bf4 Qf6/Qh4): the c7 pawn is free (Bxc7, best by a pawn);
+//    the usual e3 is about a pawn worse there.
+//  • Early …Qb6 before our side pawn moves: knight to c3, and if the queen grabs the
+//    pawn, the d5 pawn is free. Guarding with the queen (Qc1) loses most of a pawn here.
+
+const CHAOS_IDEAS: PraiseIdea[] = ["free", "queen-kick", "block", "recapture", "escape", "guard", "bishop-first", "knights", "castle"];
+const CHAOS_DRILLS: Drill[] = [
+  ["d4 e5", "dxe5"],
+  ["d4 e5 dxe5 Bb4+", "c3"],
+  ["d4 e5 dxe5 Qh4", "Nf3"],
+  ["d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+", "Bd2"],
+  ["d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2", "Nc3"],
+  ["d4 d5 Bf4 c5 e3 Qb6", "Nc3"],
+  ["d4 d5 Bf4 c5 e3 Qb6 Nc3 Qxb2", "Nxd5"],
+  ["d4 e6 Bf4 Qf6", "Bxc7"],
+];
+
+const chaosPunisher: OpeningNode = {
+  id: "london-system.chaos-punisher",
+  order: 4,
+  title: "Chaos Punisher",
+  shortLabel: "Chaos",
+  kind: "tactics",
+  startingFen: START_FEN,
+  blueprintSteps: blueprint("d4 e5 dxe5 Bb4+ c3 Bc5 Bf4 Ne7 e3 a5 Nf3 O-O Nbd2 d5 Bd3 Ng6 O-O", {
+    1: [v("chaos.bp.e5", "Whoa! Their pawn steps up where yours can take it."), [{ orig: "e5", brush: "crimson" }]],
+    2: [v("chaos.bp.dxe5", "Free pawn! Take it."), [{ orig: "d4", dest: "e5", brush: "emerald" }]],
+    3: [v("chaos.bp.bb4", "Check! Remember ABC."), [{ orig: "b4", dest: "e1", brush: "crimson" }]],
+    4: [v("chaos.bp.c3", "Block with a pawn, and it chases their bishop away!"), [{ orig: "c2", dest: "c3", brush: "gold" }]],
+    6: [v("chaos.bp.bf4", "Bishop out first. It guards your extra pawn."), [{ orig: "f4", dest: "e5", brush: "gold" }]],
+    10: [v("chaos.bp.nf3", "Knights out fast! Wild moves wasted their time."), [{ orig: "g1", dest: "f3", brush: "emerald" }]],
+    16: [v("chaos.bp.castle", "Castle! A pawn ahead, and your king is safe."), [{ orig: "e1", dest: "g1", brush: "gold" }]],
+  }),
+  blueprintOutro: v("chaos.outro", "Wild moves? Take free stuff, chase their queen, bring pieces out!"),
+  guidedPrompt: v("chaos.guided", "They play wild moves. Look for free stuff first!"),
+  recallPrompt: v("chaos.recall", "No hints now. Punish their wild moves!"),
+  stageMoves: { guided: 5, recall: 6 },
+  opponentBranchBiases: [
+    { at: "d4", bonusesCp: { e5: 220, e6: 70 } },
+    { at: "d4 e5 dxe5", bonusesCp: { "Bb4+": 90, Qh4: 70, Qe7: 50, Nc6: 30 } },
+    { at: "d4 e5 dxe5 Nc6 Nf3", bonusesCp: { Qe7: 90, "Bb4+": 50 } },
+    { at: "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4", bonusesCp: { "Qb4+": 150 } },
+    { at: "d4 e6 Bf4", bonusesCp: { Qf6: 90, Qh4: 80, "Bb4+": 50 } },
+    { at: "d4 d5 Bf4", bonusesCp: { c5: 90 } },
+    { at: "d4 d5 Bf4 c5 e3", bonusesCp: { Qb6: 160 } },
+  ],
+  isThemeMove: isChaosMove,
+  evaluateStructure: londonStructure(START_FEN, "no-material-lost"),
+  praise: londonPraise(CHAOS_IDEAS),
+  bossMoves: 12,
+  reviewDrills: CHAOS_DRILLS.map(([pos]) => pos),
+  guidedHintShapes: londonHints(CHAOS_PLAN),
+  bossPersonas: ["queen-rusher", "scholastic"],
+  engineCheckedLines: [
+    "d4 e5 dxe5 Bb4+ c3 Bc5 Bf4 Ne7 e3 a5 Nf3 O-O Nbd2 d5 Bd3 Ng6 O-O",
+    "d4 e5 dxe5 Nc6 Nf3 Bb4+ c3 Be7 Bf4",
+    "d4 e5 dxe5 Qh4 Nf3 Qe7 Nc3",
+    "d4 e5 dxe5 d6 Bf4 Nc6 Nf3",
+    "d4 e6 Bf4 Qh4 Bxc7",
+    "d4 d5 Bf4 Nf6 e3 e6 Nf3 Bb4+ Nbd2",
+    "d4 d5 Bf4 Nf6 e3 e6 Nf3 Bb4+ c3",
+    "d4 e5 dxe5 Nc6 Nf3",
+    "d4 d5 Bf4 e6 e3 Bb4+ c3",
+    ...drillLines(CHAOS_DRILLS),
+  ],
+  extraLines: praiseLines(CHAOS_IDEAS),
+};
+
+// --- 1.5 Fortress Boss ----------------------------------------------------------
+
+/** The dream setup, both sides, for the recipe card and the boss recap. */
+const RECIPE = "d4 d5 Bf4 Nf6 e3 e6 Nf3 Be7 c3 O-O Nbd2 c5 Bd3 Nc6 h3 b6 O-O";
+const BOSS_DRILLS: Drill[] = [
+  ["d4 d5", "Bf4"],
+  ["d4 d5 Bf4 Nf6 e3 c5", "c3"],
+  ["d4 e5", "dxe5"],
+  ["d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nf3 Qb6", "Qc2"],
+  ["d4 d5 Bf4 Nf6 e3 e6 Nf3 Be7 c3 O-O", "Nbd2"],
+];
+
+const londonBossArena: OpeningNode = {
+  id: "london-system.london-boss-arena",
+  order: 5,
+  title: "Fortress Boss",
+  shortLabel: "Boss",
+  kind: "boss",
+  startingFen: START_FEN,
+  blueprintSteps: blueprint(RECIPE, {
+    0: [v("boss.bp.d4", "Center pawn!"), [{ orig: "d2", dest: "d4", brush: "emerald" }]],
+    2: [v("boss.bp.bf4", "Bishop out first!"), [{ orig: "c1", dest: "f4", brush: "gold" }]],
+    8: [
+      v("boss.bp.c3", "Pawn Pyramid!"),
+      [
+        { orig: "c3", brush: "gold" },
+        { orig: "d4", brush: "gold" },
+        { orig: "e3", brush: "gold" },
+      ],
+    ],
+    10: [v("boss.bp.knights", "Both knights out."), [{ orig: "b1", dest: "d2", brush: "emerald" }]],
+    14: [v("boss.bp.h3", "Little house for the bishop."), [{ orig: "h2", dest: "h3", brush: "emerald" }]],
+    16: [v("boss.bp.castle", "Castle! The fortress is built."), [{ orig: "e1", dest: "g1", brush: "gold" }]],
+  }),
+  blueprintOutro: v("boss.outro", "That's the whole fortress. Now go beat the boss!"),
+  guidedPrompt: v("boss.guided", "Warm up! Build your fortress one piece at a time."),
+  recallPrompt: v("boss.recall", "No hints now. Show the boss your fortress!"),
+  stageMoves: { guided: 3, recall: 4 },
+  isThemeMove: isLondonMove,
+  detectHabitTrap: habits(e3BeforeBishop, nc3BlocksPyramid),
+  evaluateStructure: londonStructure(START_FEN, "bishop-first"),
+  praise: londonPraise(ALL_IDEAS),
+  bossMoves: 14,
+  reviewDrills: BOSS_DRILLS.map(([pos]) => pos),
+  guidedHintShapes: londonHints(FORTRESS_PLAN),
+  bossPersonas: ["club-starter", "queen-rusher", "pawn-grabber", "scholastic", "tournament-challenger"],
+  engineCheckedLines: [RECIPE, "d4 d5 Bf4 Nf6 e3 e6 Nf3 Be7 h3 O-O c3 c5 Nbd2 Nc6 Bd3 b6 O-O", ...drillLines(BOSS_DRILLS)],
+  extraLines: [LINES.e3TrapsBishop, LINES.nc3BlocksPyramid, ...praiseLines(ALL_IDEAS)],
 };
 
 const plugin: OpeningPlugin = {
@@ -61,8 +399,18 @@ const plugin: OpeningPlugin = {
   fallbackIcon: "castle",
   introVoice: v("intro", "Welcome to the London Fortress! Let's build an army that never cracks."),
   explorer: "london-system",
+  recipe: RECIPE,
   assets,
-  nodes: [escapeTheGate],
+  nodes: [escapeTheGate, pawnPyramid, bishopHideoutCastle, chaosPunisher, londonBossArena],
+};
+
+/** Review drills with their answers, by node id (for tests). */
+export const DRILLS: Record<string, Drill[]> = {
+  [escapeTheGate.id]: GATE_DRILLS,
+  [pawnPyramid.id]: PYRAMID_DRILLS,
+  [bishopHideoutCastle.id]: HIDEOUT_DRILLS,
+  [chaosPunisher.id]: CHAOS_DRILLS,
+  [londonBossArena.id]: BOSS_DRILLS,
 };
 
 export default plugin;
