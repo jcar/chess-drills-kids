@@ -454,7 +454,7 @@ const queenRaidMasters: OpeningNode = {
     22: [v("raid.bp.castle", "Castle! Their queen raid failed, and your king is safe."), [{ orig: "e1", dest: "g1", brush: "gold" }]],
   }),
   blueprintOutro: v("raid.outro", "Queen check? Block with the bishop. Queen ran off? Grab the pawn she left!"),
-  guidedPrompt: v("raid.guided", "Their queen comes out early. Block checks safely and grab free pawns!"),
+  guidedPrompt: v("raid.guided", "Their queen comes out early! Block the check, then grab free pawns!"),
   recallPrompt: v("raid.recall", "No hints now. Show their queen who's the boss!"),
   // Long enough to reach the rook chase and the knight jump (the raid's eighth kid move).
   stageMoves: { guided: 8, recall: 8 },

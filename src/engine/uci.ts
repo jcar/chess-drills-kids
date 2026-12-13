@@ -48,6 +48,8 @@ export interface AnalyzeOptions {
   searchMoves?: string[];
   /** Bot moves jump the queue ahead of analysis. */
   priority?: "move" | "analysis";
+  /** Clear the engine's hash first, so the result doesn't depend on earlier searches (content validation). */
+  fresh?: boolean;
   signal?: AbortSignal;
 }
 
@@ -134,6 +136,7 @@ export class UciEngine implements EngineLike {
     const p = this.enqueue({
       priority: opts.priority ?? "analysis",
       commands: [
+        ...(opts.fresh ? ["ucinewgame"] : []),
         `setoption name MultiPV value ${multiPV}`,
         "setoption name UCI_LimitStrength value false",
         "setoption name Skill Level value 20",

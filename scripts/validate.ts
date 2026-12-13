@@ -31,7 +31,7 @@ let checked = 0;
  */
 async function lossOf(fen: string, uci: string): Promise<{ loss: number; best: string | null }> {
   // One MultiPV search scores the top moves together; only a move outside it needs its own search.
-  const best = await engine.analyze(fen, { depth: DEPTH, multiPV: 4 });
+  const best = await engine.analyze(fen, { depth: DEPTH, multiPV: 4, fresh: true });
   const top = best.lines[0];
   if (!top || top.uci === uci) return { loss: 0, best: best.bestMove };
   const same = best.lines.find((l) => l.uci === uci);
