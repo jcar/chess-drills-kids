@@ -10,8 +10,8 @@ import { sfx } from "../../audio/SoundEngine.ts";
 import { SESSION } from "../../lines/warmups.ts";
 import { PLUGINS, findPlugin } from "../../plugins/registry.ts";
 import type { OpeningNode, OpeningPlugin } from "../../plugins/types.ts";
-import { dueToday, refreshCards } from "../../store/review.ts";
-import { profilesStore, useActiveProfile, type ReviewCard } from "../../store/useProfileStore.ts";
+import { dueToday, refreshCards, withComeback } from "../../store/review.ts";
+import { profilesStore, useActiveProfile, type MissedPosition, type ReviewCard } from "../../store/useProfileStore.ts";
 import type { WarmupId } from "../../warmups/schedule.ts";
 import { LessonRunner } from "../lesson/LessonRunner.tsx";
 import { WarmupRunner } from "../warmups/WarmupRunner.tsx";
@@ -37,14 +37,18 @@ export function DailySession({ warmup, startXp, onExit }: { warmup: WarmupId; st
   const profile = useActiveProfile();
   const [step, setStep] = useState<SessionStep>("warmup");
   const [due, setDue] = useState<ReviewCard[]>([]);
+  const [comeback, setComeback] = useState<MissedPosition | null>(null);
   const [parts, setParts] = useState({ warmup: false, shield: false, lesson: false });
   const [lesson, setLesson] = useState<{ plugin: OpeningPlugin; node: OpeningNode; playsBefore: number } | null>(null);
 
   const afterWarmup = () => {
     // Handlers may read the store; render never does.
     refreshCards(activeSnapshot().id, PLUGINS);
-    const cards = dueToday(activeSnapshot().cards, new Date());
+    const now = new Date();
+    const snap = activeSnapshot();
+    const { cards, comeback: cb } = withComeback(dueToday(snap.cards, now), snap.cards, snap.missed, now);
     setDue(cards);
+    setComeback(cb);
     setParts((p) => ({ ...p, warmup: true, shield: cards.length === 0 }));
     setStep(nextStep("warmup", cards.length));
   };
@@ -68,6 +72,7 @@ export function DailySession({ warmup, startXp, onExit }: { warmup: WarmupId; st
     return (
       <ShieldCheck
         cards={due}
+        comeback={comeback}
         profileId={profile.id}
         onExit={onExit}
         onDone={() => {
