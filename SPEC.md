@@ -348,3 +348,15 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   - "You used to miss this": the oldest unbeaten miss from 7+ days ago leads Shield Check. Solved
     first try with no clue, the old move shows faded behind the new one and it counts as a comeback.
   - Profiles v3 (stats, belt, history); backups keep them; older profiles migrate.
+- 2026-12-14 (round 4, more openings; parent picked three of five proposals):
+  - New White world **Italian Arrow** (`src/plugins/openings/italian-game/`, 1.e4), for both kids,
+    alongside the London: 3.1 Aim the Arrow (e4, Nf3, Bc4 aiming at f7, castle, d3, c3, h3, Nbd2),
+    3.2 Guard the Center (…Nf6 hits e4: d3, or Nc3 against 2…Nf6), 3.3 Kick the Queen (1…d5 2.exd5
+    Qxd5 3.Nc3, check blocks with a new piece, the pawn kick d4; 2…Qf6 3.Nc3), 3.4 Big Center (2.d4
+    against every other reply; …c5: Nf3 then d4; 1…Nf6: e5; swap on d5 after …e6/…c6),
+    3.5 Weak-Spot Tricks (Ng5 when f7 is guarded only by a king that can't castle, the Nxf7 fork,
+    swap the …Nd4 bait knight, the pinned-knight surprise jump; its star goal is winning material
+    or mate), 3.6 Arrow Boss Arena. Calm answers only: the Fried Liver attack is not taught.
+  - "Early queen attacks as Black" was already Caro-Kann 2.4 (Kick the Queen); the round adds the
+    White-side answers in 3.3 instead.
+  - Explorer data copied from ../chess-openings: italian-game and scandinavian.
