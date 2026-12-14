@@ -1,11 +1,13 @@
 // Caro-Kann Shield: the teaching layer does what the lessons say. The engine
 // side (every kid move in engineCheckedLines is sound) is `npm run validate`.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { Chess } from "chess.js";
 import { describe, expect, it } from "vitest";
 import plugin from "../index.ts";
-import { after, sanList } from "../../../../chess/position.ts";
+import { START_FEN, after, sanList } from "../../../../chess/position.ts";
+import { chooseBotMove } from "../../../../engine/KidBotAdapter.ts";
+import type { ExplorerTree } from "../../../../engine/explorer.ts";
 import type { OpeningNode } from "../../../types.ts";
 
 const node = (name: string): OpeningNode => {
@@ -78,16 +80,27 @@ const DRILL_ANSWERS: Record<string, Record<string, string>> = {
     "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Bd3": "Qxd4",
     "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Nxf6+": "exf6",
   },
+  "shield-vs-anything": {
+    Nf3: "d5",
+    c4: "e6",
+    "Nf3 d5 g3": "Bg4",
+    "Nf3 d5 b3": "Bf5",
+    "Nc3 d5 e3": "Nf6",
+    "Nf3 d5 g3 Bg4 Bg2": "e6",
+    "Nf3 d5 g3 Bg4 Bg2 e6 h3": "Bxf3",
+    "Nf3 d5 g3 Bg4 Bg2 e6 O-O": "c6",
+  },
 };
 
 describe("caro-kann plugin", () => {
-  it("has the six SPEC §7.2 nodes in order", () => {
-    expect(plugin.nodes.map((n) => n.id.split(".")[1])).toEqual(["helper-pawn", "advance-escape", "exchange-activate", "kick-the-queen", "same-shield-vs-d4", "caro-boss-arena"]);
-    expect(plugin.nodes.map((n) => n.order)).toEqual([1, 2, 3, 4, 5, 6]);
+  it("has the SPEC §7.2 nodes in order, 2.7 after the boss", () => {
+    expect(plugin.nodes.map((n) => n.id.split(".")[1])).toEqual(["helper-pawn", "advance-escape", "exchange-activate", "kick-the-queen", "same-shield-vs-d4", "caro-boss-arena", "shield-vs-anything"]);
+    expect(plugin.nodes.map((n) => n.order)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
-  it("is a Black world: every node starts with a White lead-in", () => {
-    for (const n of plugin.nodes) expect(n.leadInOpponentMoveSan).toBe(n.id.endsWith("vs-d4") ? "d4" : "e4");
+  it("is a Black world: every node starts with a White lead-in, except 2.7 where the bot picks White's first move", () => {
+    for (const n of plugin.nodes) expect(n.leadInOpponentMoveSan).toBe(n.id.endsWith("vs-d4") ? "d4" : n.id.endsWith("vs-anything") ? undefined : "e4");
+    expect(node("shield-vs-anything").blueprintSteps[0].moveSan).toBe("Nf3");
   });
 
   it("ships the explorer data each node's bot loads", () => {
@@ -227,5 +240,78 @@ describe("caro-kann ideas", () => {
     const r = node("advance-escape").evaluateStructure(g, sans);
     expect(r.achieved).toBe(false);
     expect(r.progressRatio).toBeGreaterThan(0.5);
+  });
+});
+
+describe("caro-kann 2.7: the shield against any other start", () => {
+  const n = node("shield-vs-anything");
+  const tree = JSON.parse(readFileSync("public/data/explorer/reti.json", "utf8")) as ExplorerTree;
+  const hint = (moves: string) => {
+    const [s] = n.guidedHintShapes!(new Chess(after(moves)));
+    return s ? new Chess(after(moves)).move({ from: s.orig, to: s.dest! }).san : null;
+  };
+
+  it("each review drill's hint arrow shows its plan answer", () => {
+    for (const [drill, answer] of Object.entries(DRILL_ANSWERS["shield-vs-anything"])) expect(hint(drill), drill).toBe(answer);
+  });
+
+  it("the hints follow the blueprint: center pawn, bishop, door, helper pawn, knights, bishop, castle", () => {
+    const g = new Chess();
+    for (const s of n.blueprintSteps) {
+      if (g.turn() === "b") expect(hint(g.history().join(" ")), g.history().join(" ")).toBe(s.moveSan);
+      g.move(s.moveSan);
+    }
+  });
+
+  it("the bot never opens 1.e4 or 1.d4, and spreads over the other real starts", async () => {
+    let seed = 7;
+    const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const seen = new Map<string, number>();
+    for (const persona of n.bossPersonas) {
+      for (let i = 0; i < 300; i++) {
+        const c = await chooseBotMove({ fen: START_FEN, persona, explorer: tree, node: n, rng, tempScale: 1.4 });
+        seen.set(c!.san, (seen.get(c!.san) ?? 0) + 1);
+      }
+    }
+    expect(seen.has("e4") || seen.has("d4")).toBe(false);
+    for (const san of ["Nf3", "e3", "c4", "g3", "b3", "Nc3", "f4"]) expect(seen.get(san) ?? 0, san).toBeGreaterThan(15);
+  });
+
+  it("against 1.c4 the door closes first (the bishop must guard the b-pawn), and there is no habit nudge", () => {
+    const [b, a] = play("c4", "e6");
+    expect(n.detectHabitTrap!(b, a, "e6")).toBeNull();
+    expect(n.praise!(b, a, "e6")?.voiceId).toBe("caro-kann.anything.praise.door-first");
+    expect(hint("c4 e6 Nf3 d5 d4")).toBe("Nf6");
+  });
+
+  it("a chased bishop on g4 swaps itself for their knight (praised), or hops away from a knight", () => {
+    const [b, a] = play("Nf3 d5 g3 Bg4 Bg2 e6 h3", "Bxf3");
+    expect(n.praise!(b, a, "Bxf3")?.voiceId).toBe("caro-kann.anything.praise.swap-knight");
+    expect(hint("Nf3 d5 g3 Bg4 Ne5")).toBe("Bf5");
+  });
+
+  it("bishop out early only against a knight on f3 (to g4 when it backs a pawn on g3 or d3); else the knight first", () => {
+    expect(hint("Nf3 d5 d4")).toBe("Bf5");
+    expect(hint("Nf3 d5 Nc3")).toBe("Bf5");
+    expect(hint("Nf3 d5 d3")).toBe("Bg4");
+    expect(hint("g3 d5 Nc3")).toBe("Nf6");
+    expect(hint("e3 d5 Nf3")).toBe("Nf6");
+    expect(hint("e3 d5 d4 Nf6 Nf3")).toBe("Bf5");
+  });
+
+  it("their queen hits the b-pawn: guard it with …Qb6; never an arrow into a checking fork", () => {
+    expect(hint("e3 d5 d4 Bf5 c4 c6 Qb3")).toBe("Qb6");
+    // After c3, …e6 would drop the g4 bishop to Qa4+.
+    expect(hint("Nf3 d5 g3 Bg4 c3")).not.toBe("e6");
+  });
+
+  it("praise: the helper pawn that finishes the pyramid", () => {
+    const [b, a] = play("Nf3 d5 g3 Bg4 Bg2 e6 O-O", "c6");
+    expect(n.praise!(b, a, "c6")?.voiceId).toBe("caro-kann.d4.bp.c6");
+  });
+
+  it("other nodes keep their own hints (shieldHints is unchanged)", () => {
+    const [b] = play("d4 d5 Bf4 Bf5 e3 e6 c4 c6 Nc3 Nf6 Qb3", "a6");
+    expect(node("same-shield-vs-d4").guidedHintShapes!(b)[0]).toMatchObject({ orig: "d8", dest: "c8" });
   });
 });

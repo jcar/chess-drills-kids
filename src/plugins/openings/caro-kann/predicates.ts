@@ -390,9 +390,8 @@ function chasedHint(chess: Chess): DrawableShape[] {
 }
 
 /** A pawn their queen is hitting: guard it with the queen (only from a safe square). */
-function guardPawnHint(chess: Chess): DrawableShape[] {
+function guardPawnHint(chess: Chess, order = ["c8", "d7", "c7", "b6", "e7"]): DrawableShape[] {
   const before = new Chess(chess.fen());
-  const order = ["c8", "d7", "c7", "b6", "e7"];
   const rank = (sq: string) => (order.includes(sq) ? order.indexOf(sq) : order.length);
   const guards = blackMoves(chess)
     .filter((m) => m.piece === "q" && safeBlackMove(chess, m.from, m.to))
@@ -448,3 +447,96 @@ export const hintsFrom =
     }
     return [];
   };
+
+// --- 2.7: the shield against any other first move -----------------------------------
+
+/** Black's pieces (not pawns) in danger. */
+const bigDangers = (fen: string) => dangers(fen, "b").filter((d) => d.piece !== "p");
+
+/**
+ * The hinted move keeps Black's pieces safe: it saves one that was in danger (or none
+ * was), and no White check then attacks a piece that was safe (a loose bishop on g4
+ * falls to Qa4+ once c3 has opened the queen's diagonal).
+ */
+function keepsPiecesSafe(chess: Chess, s: DrawableShape): boolean {
+  if (!s.dest) return true;
+  const was = bigDangers(chess.fen());
+  const g = tryBlack(chess, s.orig, s.dest);
+  if (!g) return false;
+  const now = bigDangers(g.fen());
+  if (was.length && now.length >= was.length) return false;
+  const safe = new Set(now.map((d) => d.square));
+  for (const m of movesAt(g.fen())) {
+    if (!m.san.includes("+")) continue;
+    const c = new Chess(g.fen());
+    c.move(m.san);
+    if (bigDangers(c.fen()).some((d) => !safe.has(d.square) && d.square !== m.to)) return false;
+  }
+  return true;
+}
+
+/** Knights, the last bishop, castle: the tail of the shield plan. */
+function developHint(chess: Chess): DrawableShape[] {
+  const ok = (from: Square, to: Square) => safeBlackMove(chess, from, to);
+  if (has(chess, "g8", "b", "n")) for (const to of ["f6", "e7"] as Square[]) if (ok("g8", to)) return arrow("g8", to);
+  if (has(chess, "b8", "b", "n")) for (const to of ["d7", "c6"] as Square[]) if (ok("b8", to)) return arrow("b8", to);
+  if (has(chess, "f8", "b", "b")) for (const to of ["d6", "e7"] as Square[]) if (ok("f8", to)) return arrow("f8", to);
+  if (new Chess(chess.fen()).moves().includes("O-O")) return arrow("e8", "g8");
+  return [];
+}
+
+/**
+ * The shield against any other first move (2.7): shieldHints with the changes the engine
+ * asked for (the 2.7 notes in index.ts). Other nodes keep shieldHints.
+ *  - Their pawn on c4 at once: close the door, then the center pawn (…c6 first cost 34 cp),
+ *    then the king's knight guards it (…c6 there cost up to 60).
+ *  - The bishop on g4 chased (h3, Ne5): swap it for the f3 knight, else hop to f5 or h5.
+ *  - The queen chased: back home (or the nearest safe square).
+ *  - Their queen hits a pawn: guard it, …Qb6 first (…Qc8 cost 30–70 cp here).
+ *  - The king's knight before the bishop, unless their knight is on f3 with the e-pawn at home:
+ *    an early …Bf5 cost 20–70 cp against slow flank starts (g3, h3, b3, c3, Ne2), …Nf6 0–25.
+ *  - Their knight on f3 with a pawn on g3 or d3 (the e4 push is coming): the bishop goes to g4.
+ *  - Their c4 and d4 pawns against our center pawn, bishop already out: close the door.
+ *  - Once the door is closed, the helper pawn comes before the knights.
+ *  - A pawn on c4 keeps the bishop home (Qb3 would hit b7): the door closes once the king's knight is out.
+ *  - No swap of the center pawn against a lone e4 push (no d4 pawn behind it): …dxe4 cost
+ *    37 cp in the blueprint, so keep developing.
+ *  - Never an arrow that leaves a piece in danger: no arrow is better.
+ */
+export function anythingHints(chess: Chess): DrawableShape[] {
+  if (chess.fen().split(" ")[1] !== "b" || chess.inCheck()) return [];
+  const ok = (from: Square, to: Square) => safeBlackMove(chess, from, to);
+  const pawn = (sq: Square, color: "w" | "b" = "b") => has(chess, sq, color, "p");
+  if (pawn("c6") && at(chess, "d5")?.color === "w" && tryBlack(chess, "c6", "d5")) return arrow("c6", "d5");
+  const free = freeCaptureHint(chess);
+  if (free.length) return free;
+  const danger = bigDangers(chess.fen());
+  if (danger.some((d) => d.square === "g4" && d.piece === "b")) {
+    if (has(chess, "f3", "w", "n") && tryBlack(chess, "g4", "f3")) return arrow("g4", "f3");
+    for (const to of ["f5", "h5"] as Square[]) if (ok("g4", to)) return arrow("g4", to);
+  }
+  const queen = danger.find((d) => d.piece === "q");
+  if (queen) {
+    for (const to of ["d8", "d6", "d7", "c7", "a5", "b6"] as Square[]) if (to !== queen.square && ok(queen.square, to)) return arrow(queen.square, to);
+    return [];
+  }
+  if (!danger.length) {
+    const guard = guardPawnHint(chess, ["b6", "c7", "d7", "c8", "e7"]);
+    if (guard.length) return guard;
+  }
+  const base = shieldHints(chess);
+  const s = base[0];
+  const planStep = !s || ["b8", "g8", "f8"].includes(s.orig);
+  const bishopHome = has(chess, "c8", "b", "b");
+  let hint = base;
+  if (s?.orig === "d5" && s.dest === "e4" && !pawn("d4", "w")) hint = developHint(chess);
+  else if (pawn("c4", "w") && pawn("c7") && pawn("d7") && pawn("e7") && ok("e7", "e6")) hint = arrow("e7", "e6");
+  else if (pawn("c4", "w") && pawn("e6") && pawn("d7") && ok("d7", "d5")) hint = arrow("d7", "d5");
+  else if (pawn("c4", "w") && pawn("e6") && pawn("d5") && bishopHome && has(chess, "g8", "b", "n") && ok("g8", "f6")) hint = arrow("g8", "f6");
+  else if (s?.orig === "c7" && !bishopHome && pawn("c4", "w") && pawn("d4", "w") && pawn("e7") && ok("e7", "e6")) hint = arrow("e7", "e6");
+  else if (s?.orig === "c8" && has(chess, "g8", "b", "n") && !(has(chess, "f3", "w", "n") && pawn("e2", "w")) && ok("g8", "f6")) hint = arrow("g8", "f6");
+  else if (s?.orig === "c8" && s.dest === "f5" && has(chess, "f3", "w", "n") && (pawn("g3", "w") || pawn("d3", "w")) && ok("c8", "g4")) hint = arrow("c8", "g4");
+  else if (planStep && pawn("e6") && pawn("d5") && pawn("c7") && ok("c7", "c6")) hint = arrow("c7", "c6");
+  else if (planStep && pawn("c4", "w") && bishopHome && pawn("d5") && pawn("e7") && !has(chess, "g8", "b", "n") && ok("e7", "e6")) hint = arrow("e7", "e6");
+  return hint.length && keepsPiecesSafe(chess, hint[0]) ? hint : [];
+}

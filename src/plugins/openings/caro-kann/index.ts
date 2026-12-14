@@ -14,12 +14,36 @@
 //     again; 3…d5? loses ≈ 65.
 //   - 1.d4 (2.5): against an early c4, …Bf5 loses 70–90 cp (Qb3 hits b7), so the
 //     bishop habit never fires with a White pawn on c4; …c6 (the helper pawn) comes first.
+//   - Any other start (2.7; depth 14 / 18, cp lost against the best move):
+//     · …d5 is sound against every first move but 1.c4 (41 / 59; …e5 is best). Against
+//       1.c4, …c6 costs 34 / 35 too, so the door closes first: 1…e6 (19 / 10), then …d5
+//       (0–6), then …Nf6 (0–9). With c4 + Nc3 (or b3) against our d5 pawn everything but
+//       …d4 or …dxc4 costs 25–100, so the bot steers away from those.
+//     · Move 2: the king's knight first (…Nf6 0–25 almost everywhere), because an early
+//       …Bf5 costs 20–75 against slow flank starts (g3 + Nc3 72, h3 + g3 55, d3 + Bf4 38,
+//       Ne2 62). The bishop may go first against a knight on f3 with the e-pawn home:
+//       …Bf5 0–16 against Nc3, b3, d4, a3, h3; …Bg4 against Nf3 + g3 or d3 (16–29; …Bf5
+//       runs into their e4 push later). Against e3 + Nf3 both bishops cost 20–36, …Nf6 0–4.
+//     · 1.g3 d5 2.Bg2: every shield move costs 35–45 (…e5 is best), so the bot plays 2.Nf3.
+//       Same for a later Bg2 with Nc3: …Bf5 costs 60–75. Against Nf3 + d4, …Bg4 costs 48–53.
+//     · The bishop on g4 chased: h3 → …Bxf3 (0–15; …Bh5 costs 43 before …e6);
+//       Ne5 → …Bf5 (0; …Bd7 costs 49). With c3 played, …e6 drops the g4 bishop to
+//       Qa4+ (≈ −560), so the hint never leaves a piece open to a checking fork.
+//     · Once the door is closed, the helper pawn before the knights (blueprint: 6–8 cp).
+//     · Qb3 hitting b7: …Qb6 costs 0–25 in every case tried; …Qc7 0–54, …Qc8 12–72.
+//     · c4 hitting d5 with the bishop out: …c6 (0–15), but with a White pawn on d4
+//       too …c6 costs 44–84 and …e6 is best.
+//     · c4 at move 2 against our d5 pawn (after b3, f4, g3, h3, a3, Nf3): only …d4 or
+//       …dxc4 hold (every shield move costs 30–85), so the bot is steered off it.
+//     · KIA push e4 against our d5 pawn: …dxe4 costs 17 / 37; keep developing (…O-O 14 / 9).
 
 import type { Square } from "chess.js";
 import type { BlueprintStep, DrawableShape, OpeningNode, OpeningPlugin, VoiceLine } from "../../types.ts";
 import { START_FEN } from "../../../chess/position.ts";
+import { piecesInDanger } from "../../../engine/threats.ts";
 import { assets } from "./assets.ts";
 import {
+  anythingHints,
   LINES,
   e6LocksBishop,
   guardsKingPawn,
@@ -38,6 +62,7 @@ import {
   shieldStructure,
   themeMoves,
   traps,
+  type PraiseRule,
 } from "./predicates.ts";
 
 const v = (voiceId: string, voiceText: string): VoiceLine => ({ voiceId: `caro-kann.${voiceId}`, voiceText });
@@ -549,6 +574,160 @@ const caroBossArena: OpeningNode = {
   ],
 };
 
+// --- 2.7 Shield vs Anything --------------------------------------------------------
+// After the boss, like London 1.6: White opens with neither e4 nor d4. Real sub-1000
+// first moves: e3 3%, Nf3 3%, c4 2%, g3 1%, Nc3 1%, d3 1%, b3 1%, f4 under 1%. No
+// lead-in: the bot picks White's first move (Réti explorer data, steered off e4/d4).
+
+const ANY = {
+  first: v("anything.bp.first", "A brand new start! Don't worry, the same shield works here too."),
+  d5: v("anything.bp.d5", "Center pawn first. It grabs the middle of the board!"),
+  bg4: v("anything.bp.bg4", "Bishop out first! It stares right at their knight."),
+  outro: v("anything.outro", "Any start, same shield: center pawn, bishop out, pyramid, then castle!"),
+  guided: v("anything.guided", "Your turn! Whatever they start with, build the same shield."),
+  recall: v("anything.recall", "No hints now. Show them your shield against any start!"),
+  swapKnight: v("anything.praise.swap-knight", "Chased? Swap your bishop for their knight. That's a fair trade!"),
+  doorFirst: v("anything.praise.door-first", "Their side pawn came out, so close the door first!"),
+};
+
+/** Local praise for 2.7: the chased bishop swaps itself for the f3 knight. */
+const swapForKnight: PraiseRule = (before, _a, san) =>
+  san.replace(/[+#]$/, "") === "Bxf3" && before.get("g4")?.type === "b" && piecesInDanger(before.fen(), "b").some((d) => d.square === "g4") ? ANY.swapKnight : null;
+/** …e6 against an early c4 pawn, with the bishop still at home (it must guard the b-pawn). */
+const doorFirst: PraiseRule = (before, _a, san) =>
+  san === "e6" && before.get("c4")?.type === "p" && before.get("c4")?.color === "w" && before.get("d7")?.type === "p" && before.get("c8")?.type === "b" ? ANY.doorFirst : null;
+/** The helper pawn finishes the pyramid (the door is already closed). */
+const pyramidDone: PraiseRule = (before, _a, san) =>
+  san === "c6" && before.get("c7")?.type === "p" && before.get("d5")?.type === "p" && before.get("d5")?.color === "b" && before.get("e6")?.type === "p" && before.get("e6")?.color === "b" ? D4.c6 : null;
+
+const shieldVsAnything: OpeningNode = {
+  id: "caro-kann.shield-vs-anything",
+  order: 7,
+  title: "Shield vs Anything",
+  shortLabel: "Any start",
+  kind: "concept",
+  startingFen: START_FEN,
+  explorer: "reti",
+  blueprintSteps: [
+    step("Nf3", arrow("g1", "f3", "crimson"), ANY.first),
+    step("d5", arrow("d7", "d5"), ANY.d5),
+    step("g3"),
+    step("Bg4", [...arrow("c8", "g4", "gold"), ...arrow("g4", "f3", "crimson")], ANY.bg4),
+    step("Bg2"),
+    step("e6", arrow("e7", "e6"), LINES.doorAfterBishop),
+    step("O-O"),
+    step("c6", [...arrow("c7", "c6"), { orig: "d5", brush: "gold" }, { orig: "e6", brush: "gold" }], D4.c6),
+    step("d3"),
+    step("Nf6", [...arrow("g8", "f6"), { orig: "d5", brush: "gold" }], SHARED.knightGuards),
+    step("Nbd2"),
+    step("Nbd7", arrow("b8", "d7")),
+    step("Re1"),
+    step("Bd6", arrow("f8", "d6"), SHARED.lastBishop),
+    step("e4"),
+    step("O-O", arrow("e8", "g8", "gold"), SHARED.castle),
+  ],
+  blueprintOutro: ANY.outro,
+  guidedPrompt: ANY.guided,
+  recallPrompt: ANY.recall,
+  stageMoves: { guided: 4, recall: 5 },
+  // Never 1.e4 or 1.d4 (the other lessons); a spread over the real other starts, then
+  // away from the few replies where the shield's moves cost more than 30 cp (notes above).
+  opponentBranchBiases: [
+    { at: "", bonusesCp: { e4: -3000, d4: -3000, Nf3: 130, e3: 60, c4: 80, g3: 70, b3: 60, Nc3: 50, f4: 60, d3: 0, a3: -150, h3: -150, g4: -200, c3: -400 } },
+    { at: "Nf3 d5", bonusesCp: { g3: 150, b3: 60, d4: 30, Nc3: 40, c4: -400, e3: -150, e4: -200, d3: -100, c3: -300 } },
+    { at: "Nf3 d5 g3 Bg4", bonusesCp: { Bg2: 150, c4: -200, c3: -300 } },
+    { at: "Nf3 d5 g3 Bg4 Bg2 e6", bonusesCp: { "O-O": 100, c3: -300 } },
+    { at: "Nf3 d5 g3 Bg4 Bg2 e6 O-O c6", bonusesCp: { d3: 100, c3: -200 } },
+    { at: "e3 d5", bonusesCp: { d4: 150, Nf3: -150, b3: -150, Bd3: -200, c4: -150, c3: -300 } },
+    { at: "c4 e6", bonusesCp: { Nf3: 100, d4: 60, e3: 60, g3: 60, Nc3: -300, b3: -300, e4: -300 } },
+    { at: "c4 e6 Nf3 d5", bonusesCp: { cxd5: 120, d4: 80, e3: 60, g3: 40, Nc3: -400, b3: -400 } },
+    { at: "c4 e6 g3 d5", bonusesCp: { Bg2: 100, Nc3: -300 } },
+    { at: "c4 e6 e3 d5", bonusesCp: { Nf3: 100, b3: -300 } },
+    { at: "g3 d5", bonusesCp: { Nf3: 200, Bg2: -300, Nc3: -300, f4: -300, c4: -400 } },
+    { at: "h3 d5", bonusesCp: { Nf3: 100, b3: -300, f4: -300, c4: -400 } },
+    { at: "a3 d5", bonusesCp: { Nf3: 100, c4: -400 } },
+    { at: "b3 d5", bonusesCp: { Bb2: 150, c4: -400 } },
+    { at: "Nc3 d5", bonusesCp: { Nf3: 120, e3: 60, d4: 40, e4: -400, g3: -300 } },
+    { at: "f4 d5", bonusesCp: { e3: 100, Nf3: 60, g3: -300, c4: -400 } },
+    { at: "d3 d5", bonusesCp: { Nf3: 100, e4: -300, c4: -400 } },
+  ],
+  isThemeMove: themeMoves(
+    ["d5", "e6", "c6", "Bf5", "Bg4", "Bh5", "Bg6", "Nf6", "Nbd7", "Nd7", "Nc6", "Be7", "Bd6", "Qb6", "Qc7", "Qd7", "Qc8", "h6", "Qd8"],
+    [kicksQueen, guardsPawn, bishopEscapes, blocksCheckWithPiece, guardsKingPawn],
+  ),
+  detectHabitTrap: traps(e6LocksBishop, queenTakesBack),
+  // The three goals only: against an early c4 the bishop stays home and the door closes first.
+  evaluateStructure: shieldStructure(),
+  praise: praiseFrom(
+    P.helperPawn,
+    P.centerPawn,
+    P.takeBackHelper,
+    P.bishopFirst,
+    doorFirst,
+    P.closeDoor,
+    pyramidDone,
+    swapForKnight,
+    P.bishopEscape,
+    P.kickQueen,
+    P.guardPawn,
+    P.blockCheck,
+    P.guardKingPawn,
+  ),
+  bossMoves: 12,
+  reviewDrills: [
+    "Nf3",
+    "c4",
+    "Nf3 d5 g3",
+    "Nf3 d5 b3",
+    "Nc3 d5 e3",
+    "Nf3 d5 g3 Bg4 Bg2",
+    "Nf3 d5 g3 Bg4 Bg2 e6 h3",
+    "Nf3 d5 g3 Bg4 Bg2 e6 O-O",
+  ],
+  guidedHintShapes: anythingHints,
+  bossPersonas: ["club-starter", "scholastic", "pawn-grabber"],
+  engineCheckedLines: [
+    "Nf3 d5 g3 Bg4 Bg2 e6 O-O c6 d3 Nf6 Nbd2 Nbd7 Re1 Bd6 e4 O-O",
+    "Nf3 d5 g3 Bg4 Bg2 e6 h3 Bxf3 Bxf3 c6 O-O Nf6",
+    "Nf3 d5 g3 Bg4 Bg2 e6 O-O c6 h3 Bxf3 Bxf3 Nf6",
+    "Nf3 d5 g3 Bg4 Bg2 e6 c4 c6 O-O Nf6",
+    "Nf3 d5 g3 Bg4 Bg2 e6 d3 c6 O-O Nf6",
+    "Nf3 d5 g3 Bg4 Ne5 Bf5",
+    "Nf3 d5 b3 Bf5 Bb2 e6 e3 c6",
+    "Nf3 d5 Nc3 Bf5 e3 e6 d4 c6",
+    "Nf3 d5 d4 Bf5 e3 e6 Bd3 Bxd3 Qxd3 c6 O-O Nf6",
+    "g3 d5 Nf3 Bg4 Bg2 e6",
+    "b3 d5 Bb2 Nf6 e3 Bf5 Nf3 e6",
+    "e3 d5 d4 Nf6 Nf3 Bf5 c4 e6",
+    "Nc3 d5 e3 Nf6 Nf3 Bf5",
+    "c4 e6 Nf3 d5 d4 Nf6",
+    "c4 e6 Nf3 d5 cxd5 exd5 d4 Nf6",
+    "c4 e6 g3 d5 Bg2 Nf6",
+    "c4 e6 e3 d5 Nf3 Nf6",
+    "f4 d5 e3 Nf6 Nf3 Bf5",
+    "f4 d5 Nf3 Bf5 e3 e6",
+    "Nc3 d5 Nf3 Bf5 d4 e6",
+  ],
+  extraLines: [
+    LINES.e6LocksBishop,
+    LINES.queenTakesBack,
+    LINES.helperPawn,
+    LINES.centerPawn,
+    LINES.takeBackHelper,
+    LINES.bishopFirst,
+    LINES.closeDoor,
+    LINES.doorAfterBishop,
+    LINES.bishopEscape,
+    LINES.kickQueen,
+    LINES.guardPawn,
+    LINES.blockCheck,
+    LINES.guardKingPawn,
+    D4.c6,
+    ANY.swapKnight,
+    ANY.doorFirst,
+  ],
+};
+
 const plugin: OpeningPlugin = {
   id: "caro-kann",
   order: 2,
@@ -564,7 +743,7 @@ const plugin: OpeningPlugin = {
   // The dream setup: helper pawn, center pawn, bishop outside the pyramid, knights out, castled.
   recipe: "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 Nd7 O-O Be7 c3 Nh6 Nbd2 O-O",
   assets,
-  nodes: [helperPawn, advanceEscape, exchangeActivate, kickTheQueen, sameShieldVsD4, caroBossArena],
+  nodes: [helperPawn, advanceEscape, exchangeActivate, kickTheQueen, sameShieldVsD4, caroBossArena, shieldVsAnything],
 };
 
 export default plugin;

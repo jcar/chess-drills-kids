@@ -182,6 +182,7 @@ the Missed Positions list and the review queue.
 | 2.4 | `kick-the-queen` | `2.Bc4 d5!`; early `Qh5`/`Qf3` → develop with tempo, guard `f7`. |
 | 2.5 | `same-shield-vs-d4` | `1.d4 d5`, `…c6`, `…Bf5` before `…e6`, pyramid, castle. For London-ish and random `d4` setups. |
 | 2.6 | `caro-boss-arena` | Classical `3.Nc3 dxe4 4.Nxe4 Bf5` intro + boss spar. |
+| 2.7 | `shield-vs-anything` | After the boss. White opens with neither e4 nor d4 (no lead-in; the bot picks). `1.Nf3 d5 2.g3 Bg4`, `…e6`, `…c6`, knights, castle; `…Bf5` elsewhere; vs `1.c4` close the door first (`…e6`, `…d5`). |
 
 **Engine-checked before authoring:** every blueprint and branch line runs through Stockfish
 first (§10). Known traps found in Phase 0: in Slav-type positions `…Bf5` can hang to `e4`, and
@@ -360,3 +361,8 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   - "Early queen attacks as Black" was already Caro-Kann 2.4 (Kick the Queen); the round adds the
     White-side answers in 3.3 instead.
   - Explorer data copied from ../chess-openings: italian-game and scandinavian.
+- 2026-12-14: Caro-Kann 2.7 "Shield vs Anything" (after the boss, like London 1.6): White opens with
+  anything but e4/d4 (sub-1000 data: e3, Nf3, c4, g3, Nc3, d3, b3, f4). No lead-in: the bot's first
+  move comes from the Réti explorer tree, with e4/d4 biased out. Star 2 is the three goals only (vs
+  1.c4 the bishop stays home: …c6 first cost 34 cp there, so the door closes first, then …d5).
+  Its own hint function (`anythingHints`) holds the engine findings; other nodes keep `shieldHints`.
