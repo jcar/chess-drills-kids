@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { Chess } from "chess.js";
 import { afterAll, describe, expect, it } from "vitest";
-import { PERSONAS, chooseBotMove, sampleIndex } from "../KidBotAdapter.ts";
+import { PERSONAS, chooseBotMove, sampleIndex } from "../BotAdapter.ts";
 import { newDangers, piecesInDanger } from "../threats.ts";
 import { ALL_THREAT_LINES, translateThreat } from "../ThreatTranslator.ts";
 import type { ExplorerTree } from "../explorer.ts";
+import type { EngineLike } from "../uci.ts";
 import { after, sanToUci } from "../../chess/position.ts";
 import { wordCount, MAX_WORDS } from "../../plugins/validate.ts";
 import { createNodeEngine } from "../../../scripts/lib/nodeEngine.ts";
@@ -57,6 +58,25 @@ describe("chooseBotMove", () => {
     }
   });
 
+  it("a level's depth bonus deepens the search; its hang scale can stop the bot hanging pieces", async () => {
+    const fen = after("d4 d5 Bf4 Nf6 e3 e6 Nf3 Be7 Bd3 O-O O-O c5 c3 Nc6 Nbd2 b6 Ne5 Bb7");
+    const depths: number[] = [];
+    const spy: EngineLike = {
+      analyze: (f, o) => (depths.push(o?.depth ?? 0), engine.analyze(f, o)),
+      abortAnalysis: () => engine.abortAnalysis(),
+      warmUp: () => engine.warmUp(),
+      dispose: () => {},
+    };
+    await chooseBotMove({ fen, persona: "tournament-challenger", engine: spy, rng: seeded(1) });
+    await chooseBotMove({ fen, persona: "tournament-challenger", engine: spy, rng: seeded(1), depthBonus: 2 });
+    expect(depths).toEqual([PERSONAS["tournament-challenger"].depth, PERSONAS["tournament-challenger"].depth + 2]);
+    // "scholastic" hangs pieces often; with the scale at 0 it never takes that path.
+    for (let i = 0; i < 40; i++) {
+      const c = await chooseBotMove({ fen, persona: "scholastic", engine, rng: seeded(i), hangScale: 0 });
+      expect(c?.source).toBe("engine");
+    }
+  });
+
   it("returns null when the game is over", async () => {
     const mated = after("f3 e5 g4 Qh4#");
     expect(await chooseBotMove({ fen: mated, persona: "club-starter", engine })).toBeNull();
@@ -101,7 +121,7 @@ describe("bots that leave pieces hanging (round 2)", () => {
   const move = (san: string) => new Chess(pos).moves({ verbose: true }).find((m) => m.san === san)!;
 
   it("hangValue spots a move that leaves a knight en prise", async () => {
-    const { hangValue } = await import("../KidBotAdapter.ts");
+    const { hangValue } = await import("../BotAdapter.ts");
     expect(hangValue(new Chess(pos), move("Ng5"))).toBe(3);
     expect(hangValue(new Chess(pos), move("e6"))).toBe(0);
   });

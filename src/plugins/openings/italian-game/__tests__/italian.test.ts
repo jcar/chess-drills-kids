@@ -139,7 +139,7 @@ describe("praise", () => {
 describe("review drills", () => {
   for (const n of italian.nodes) {
     const drills = DRILLS[n.id];
-    it(`${n.id}: 5–8 drills, kid to move, the hint shows the plan move`, () => {
+    it(`${n.id}: 5–8 drills, player to move, the hint shows the plan move`, () => {
       expect(drills.length).toBeGreaterThanOrEqual(5);
       expect(drills.length).toBeLessThanOrEqual(8);
       expect(n.reviewDrills).toEqual(drills.map(([pos]) => pos));

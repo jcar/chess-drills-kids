@@ -8,13 +8,13 @@ import { nodeDrills } from "../store/review.ts";
 export interface DrillPosition {
   id: string;
   fen: string;
-  kidColor: Color;
+  playerColor: Color;
   nodeId: string;
 }
 
-/** Every review drill of every node. With `completed`, only nodes the kid has finished (falls back to all if none). */
+/** Every review drill of every node. With `completed`, only nodes the player has finished (falls back to all if none). */
 export function drillPool(plugins: OpeningPlugin[], completed?: (nodeId: string) => boolean): DrillPosition[] {
-  const all = plugins.flatMap((p) => p.nodes.flatMap((n) => nodeDrills(p, n.id).map((d) => ({ ...d, kidColor: p.playerColor, nodeId: n.id }))));
+  const all = plugins.flatMap((p) => p.nodes.flatMap((n) => nodeDrills(p, n.id).map((d) => ({ ...d, playerColor: p.playerColor, nodeId: n.id }))));
   if (!completed) return all;
   const done = all.filter((d) => completed(d.nodeId));
   return done.length ? done : all;

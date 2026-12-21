@@ -4,7 +4,7 @@
 // (../chess-openings/src/lib/chess/stockfish.ts):
 //   • one serialized job queue, so searches never overlap
 //   • bot-move jobs pre-empt pending analysis
-//   • abortAnalysis() cancels stale coaching work when the kid moves again
+//   • abortAnalysis() cancels stale coaching work when the player moves again
 // and extended with full PVs, `searchmoves`, node limits and mate→cp mapping.
 
 import { mateToCp } from "./score.ts";
@@ -44,7 +44,7 @@ export interface AnalyzeOptions {
   /** Time cap in ms; with `depth`, whichever comes first. */
   movetime?: number;
   multiPV?: number;
-  /** Only search these moves (UCI), e.g. to score the move the kid played. */
+  /** Only search these moves (UCI), e.g. to score the move the player played. */
   searchMoves?: string[];
   /** Bot moves jump the queue ahead of analysis. */
   priority?: "move" | "analysis";

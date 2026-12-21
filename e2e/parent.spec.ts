@@ -25,25 +25,25 @@ test("parent gate, add a player, switch, recipe cards", async ({ page }) => {
   await page.getByRole("button", { name: "Back" }).click();
 
   await passGate(page);
-  await page.getByTestId("new-profile-name").fill("Test Kid A");
+  await page.getByTestId("new-profile-name").fill("Test Player A");
   await page.getByTestId("add-profile").click();
-  await expect(page.getByTestId("parent-kid-tab").filter({ hasText: "Test Kid A" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("parent-player-tab").filter({ hasText: "Test Player A" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("radio", { name: "Crest Turtle" }).click();
   await expect(page.getByRole("radio", { name: "Crest Turtle" })).toHaveAttribute("aria-checked", "true");
 
   // Home: both crests, one tap to switch.
   await page.getByTestId("parent-exit").click();
-  const kid = page.getByRole("button", { name: "Player Test Kid A" });
-  await expect(kid).toHaveAttribute("aria-pressed", "false");
-  const box = (await kid.boundingBox())!;
+  const player = page.getByRole("button", { name: "Player Test Player A" });
+  await expect(player).toHaveAttribute("aria-pressed", "false");
+  const box = (await player.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(60);
-  await kid.click();
-  await expect(kid).toHaveAttribute("aria-pressed", "true");
+  await player.click();
+  await expect(player).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Player Player 1" })).toHaveAttribute("aria-pressed", "false");
 
   // The switch survives a reload (localStorage only).
   await page.reload();
-  await expect(page.getByRole("button", { name: "Player Test Kid A" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Player Test Player A" })).toHaveAttribute("aria-pressed", "true");
 
   // Recipe cards.
   await passGate(page);

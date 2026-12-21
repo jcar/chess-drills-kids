@@ -40,7 +40,7 @@ function blueprint(moves: string, say: Record<number, [VoiceLine, DrawableShape[
   return sans.map((moveSan, i) => ({ moveSan, voice: say[i]?.[0], shapes: say[i]?.[1] ?? [] }));
 }
 
-/** A review drill: a position (moves from the node start, kid to move) and the plan move the hint shows. */
+/** A review drill: a position (moves from the node start, player to move) and the plan move the hint shows. */
 export type Drill = [position: string, answer: string];
 
 const drillLines = (drills: Drill[]) => drills.map(([pos, answer]) => `${pos} ${answer}`);
@@ -64,6 +64,7 @@ const escapeTheGate: OpeningNode = {
   id: "london-system.escape-the-gate",
   order: 1,
   title: "Escape the Gate",
+  bookName: "London System: 1.d4 and 2.Bf4",
   shortLabel: "Gate",
   kind: "concept",
   startingFen: START_FEN,
@@ -131,6 +132,7 @@ const pawnPyramid: OpeningNode = {
   id: "london-system.pawn-pyramid",
   order: 2,
   title: "Pawn Pyramid",
+  bookName: "The c3–d4–e3 pawn triangle; …c5 and …Qb6",
   shortLabel: "Pyramid",
   kind: "concept",
   startingFen: START_FEN,
@@ -212,6 +214,7 @@ const bishopHideoutCastle: OpeningNode = {
   id: "london-system.bishop-hideout-castle",
   order: 3,
   title: "Bishop's Little House",
+  bookName: "h3 and the h2 retreat; kingside castling",
   shortLabel: "Hideout",
   kind: "concept",
   startingFen: HIDEOUT_START,
@@ -291,6 +294,7 @@ const chaosPunisher: OpeningNode = {
   id: "london-system.chaos-punisher",
   order: 4,
   title: "Chaos Punisher",
+  bookName: "Englund Gambit (1…e5) and an early …Bb4+",
   shortLabel: "Chaos",
   kind: "tactics",
   startingFen: START_FEN,
@@ -355,6 +359,7 @@ const londonBossArena: OpeningNode = {
   id: "london-system.london-boss-arena",
   order: 5,
   title: "Fortress Boss",
+  bookName: "London System: the full setup",
   shortLabel: "Boss",
   kind: "boss",
   startingFen: START_FEN,
@@ -419,6 +424,7 @@ const queenRaidMasters: OpeningNode = {
   id: "london-system.queen-raid-masters",
   order: 6,
   title: "Queen Raid Masters",
+  bookName: "Englund Gambit: the …Qe7 and …Qb4+ trap",
   shortLabel: "Raids",
   kind: "tactics",
   startingFen: START_FEN,
@@ -456,7 +462,7 @@ const queenRaidMasters: OpeningNode = {
   blueprintOutro: v("raid.outro", "Queen check? Block with the bishop. Queen ran off? Grab the pawn she left!"),
   guidedPrompt: v("raid.guided", "Their queen comes out early! Block the check, then grab free pawns!"),
   recallPrompt: v("raid.recall", "No hints now. Show their queen who's the boss!"),
-  // Long enough to reach the rook chase and the knight jump (the raid's eighth kid move).
+  // Long enough to reach the rook chase and the knight jump (the raid's eighth player move).
   stageMoves: { guided: 8, recall: 8 },
   opponentBranchBiases: [
     { at: "d4", bonusesCp: { e5: 220, e6: 170 } },
@@ -494,6 +500,7 @@ const plugin: OpeningPlugin = {
   id: "london-system",
   order: 1,
   title: "London Fortress",
+  bookName: "London System",
   subtitle: "White",
   repertoireSlot: "white-main",
   playerColor: "w",

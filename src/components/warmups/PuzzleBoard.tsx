@@ -51,6 +51,7 @@ export function PuzzleBoard({ puzzle, prompt, locked, onSolved }: PuzzleBoardPro
   }, []);
 
   const level = LEVELS[useActiveProfile().level];
+  const autoClue = level.autoClue !== "never";
   const [clueMs] = useState(clueMsFromUrl);
   const canMove = !locked && !busy && !solved && fen === pos.fen;
   const clue = useClueLadder({
@@ -58,6 +59,7 @@ export function PuzzleBoard({ puzzle, prompt, locked, onSolved }: PuzzleBoardPro
     active: canMove,
     idleMs: clueMs ?? level.clueIdleMs,
     stepMs: clueMs ?? level.clueStepMs,
+    auto: autoClue,
     // Glow the piece that matters: the free piece, or the piece that can mate.
     find: (): Clue => ({
       piece: puzzle.kind === "free-piece" ? pos.answerTo : pos.answerFrom,
@@ -108,8 +110,12 @@ export function PuzzleBoard({ puzzle, prompt, locked, onSolved }: PuzzleBoardPro
     setBusy(false);
     setShapes([]);
     const up = wrongStep(n, level.clueAfterWrong);
-    if (up > clue.step) clue.raise(up, true);
-    else void speak(lines.wrong);
+    if (autoClue && up > clue.step) clue.raise(up, true);
+    else {
+      void speak(lines.wrong);
+      // No clue by itself at this level: the button pulses instead.
+      if (!autoClue && up > clue.step) clue.nudge();
+    }
   };
 
   const turn = fen.split(" ")[1] === "b" ? "b" : "w";
@@ -127,7 +133,7 @@ export function PuzzleBoard({ puzzle, prompt, locked, onSolved }: PuzzleBoardPro
       shapes={boardShapes}
       onMove={(from, to) => void onMove(from, to)}
     />
-      <ShellClueButton step={clue.step} ready={canMove && turn === puzzle.toMove} onTap={clue.tap} />
+      <ShellClueButton step={clue.step} ready={canMove && turn === puzzle.toMove} pulse={clue.pulse} onTap={clue.tap} />
     </div>
   );
 }

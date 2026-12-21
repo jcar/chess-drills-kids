@@ -1,5 +1,5 @@
 // Every core line the coach says (plugins add their own). Rules: ≤ 14 words,
-// spoken English with no chess notation or square names (the kids can't read
+// spoken English with no chess notation or square names (the youngest players can't read
 // them; the board arrows show where), original wording. Each line gets a
 // recorded clip; `npm run validate` fails if one is missing.
 

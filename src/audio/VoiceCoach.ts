@@ -42,6 +42,30 @@ export function useSpeaking(): boolean {
   );
 }
 
+// What the coach is saying, or said last, as text: for players who read along
+// (levels with captions). It stays up after the clip ends so it can be read at
+// any pace; the screen showing it clears it when it closes.
+let caption: VoiceLine | null = null;
+const captionListeners = new Set<() => void>();
+function setCaption(line: VoiceLine | null) {
+  if (caption === line) return;
+  caption = line;
+  captionListeners.forEach((l) => l());
+}
+export function clearCaption(): void {
+  setCaption(null);
+}
+export function useCaption(): VoiceLine | null {
+  return useSyncExternalStore(
+    (l) => {
+      captionListeners.add(l);
+      return () => captionListeners.delete(l);
+    },
+    () => caption,
+    () => null,
+  );
+}
+
 const audio = () => (player ??= new Audio());
 
 function playClip(key: string): Promise<boolean> {
@@ -82,13 +106,18 @@ export async function speak(lines: VoiceLine | VoiceLine[] | null | undefined): 
   const gen = ++generation;
   stopNow();
   if (settingsStore.getSnapshot().voiceMuted) {
-    // Still give readers of the board time, as if it were spoken.
-    await pause(list.reduce((n, l) => n + 400 + l.voiceText.split(" ").length * 280, 0));
+    // Still give readers of the board (and of the caption) time, as if it were spoken.
+    for (const line of list) {
+      if (gen !== generation) return;
+      setCaption(line);
+      await pause(400 + line.voiceText.split(" ").length * 280);
+    }
     return;
   }
   setTalking(true);
   for (const line of list) {
     if (gen !== generation) return;
+    setCaption(line);
     const text = spokenText(line.voiceText);
     const key = voiceKey(text);
     let ok = false;

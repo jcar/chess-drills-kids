@@ -47,7 +47,7 @@ describe("classify (decision table)", () => {
   it("a so-so move is 'okay' with no undo", () => {
     expect(classify({ ...base, cpLoss: 70 })).toEqual({ verdict: "okay", undo: false });
   });
-  it("a blunder needs material a kid can see, unless the loss is huge", () => {
+  it("a blunder needs material a player can see, unless the loss is huge", () => {
     expect(classify({ ...base, cpLoss: 160, materialDrop: 2 })).toEqual({ verdict: "blunder", undo: true });
     expect(classify({ ...base, cpLoss: 160, materialDrop: 0 })).toEqual({ verdict: "slip", undo: false });
     expect(classify({ ...base, cpLoss: 110, materialDrop: 0, stage: "boss" })).toEqual({ verdict: "slip", undo: false });

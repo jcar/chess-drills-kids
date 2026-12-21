@@ -1,6 +1,6 @@
-// Clues when stuck (SPEC §12, round 3): a two-step ladder everywhere the kid has
+// Clues when stuck (SPEC §12, round 3): a two-step ladder everywhere the player has
 // to find a move. Step 1 makes one piece glow; step 2 draws the whole move. The
-// ladder climbs when the kid waits (idle timer), after wrong tries at the same
+// ladder climbs when the player waits (idle timer), after wrong tries at the same
 // position, or one step per tap of the lightbulb. Pure choosing logic lives here;
 // the lesson controller and the review/puzzle boards run the timers.
 

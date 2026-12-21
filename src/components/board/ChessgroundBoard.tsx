@@ -13,6 +13,7 @@ import "@lichess-org/chessground/assets/chessground.cburnett.css";
 import type { Square } from "chess.js";
 import { useEffect, useRef } from "react";
 import type { DrawableShape, PlayerColor } from "../../plugins/types.ts";
+import { useLevelConfig } from "../../store/useProfileStore.ts";
 
 const BRUSH_COLORS = { emerald: "#10b981", gold: "#f59e0b", crimson: "#e11d48", sapphire: "#3b82f6", ghost: "#e11d48" } as const;
 
@@ -24,7 +25,7 @@ export interface ChessgroundBoardProps {
   fen: string;
   orientation: PlayerColor;
   turnColor: PlayerColor;
-  /** Which side the kid may move now, or null to lock the board. */
+  /** Which side the player may move now, or null to lock the board. */
   movableColor: PlayerColor | null;
   dests: Map<Square, Square[]>;
   lastMove?: [Square, Square];
@@ -42,6 +43,8 @@ const toCg = (c: PlayerColor) => (c === "w" ? "white" : "black");
 export function ChessgroundBoard(props: ChessgroundBoardProps) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
+  // Files and ranks along the edges, for levels with notation (Advanced).
+  const coordinates = useLevelConfig().notation;
   const onMove = useRef(props.onMove);
   const onSelect = useRef(props.onSelect);
   useEffect(() => {
@@ -52,7 +55,7 @@ export function ChessgroundBoard(props: ChessgroundBoardProps) {
   useEffect(() => {
     if (!el.current) return;
     api.current = Chessground(el.current, {
-      coordinates: false,
+      coordinates,
       animation: { enabled: true, duration: 220 },
       highlight: { lastMove: true, check: true },
       movable: { free: false, showDests: true, events: { after: (o, d) => onMove.current?.(o as Square, d as Square) } },
@@ -63,7 +66,8 @@ export function ChessgroundBoard(props: ChessgroundBoardProps) {
       events: { select: (key) => onSelect.current?.(key as Square) },
     });
     return () => api.current?.destroy();
-  }, []);
+    // The board is rebuilt if the setting changes; the effects below then fill it in again.
+  }, [coordinates]);
 
   useEffect(() => {
     const cfg: Config = {
@@ -78,12 +82,12 @@ export function ChessgroundBoard(props: ChessgroundBoardProps) {
       },
     };
     api.current?.set(cfg);
-  }, [props.fen, props.orientation, props.turnColor, props.movableColor, props.dests, props.lastMove, props.check, props.onSquareTap]);
+  }, [props.fen, props.orientation, props.turnColor, props.movableColor, props.dests, props.lastMove, props.check, props.onSquareTap, coordinates]);
 
   useEffect(() => {
     const shapes: DrawShape[] = (props.shapes ?? []).map((s) => ({ orig: s.orig as Key, dest: s.dest as Key | undefined, brush: s.brush }));
     api.current?.setAutoShapes(shapes);
-  }, [props.shapes]);
+  }, [props.shapes, coordinates]);
 
   const files = props.orientation === "w" ? "abcdefgh" : "hgfedcba";
   const ranks = props.orientation === "w" ? "87654321" : "12345678";

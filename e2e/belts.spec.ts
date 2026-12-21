@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 const profile = {
   id: "k1",
-  name: "Test Kid A",
+  name: "Test Player A",
   crest: "rocket",
   level: "starter",
   xp: 0,

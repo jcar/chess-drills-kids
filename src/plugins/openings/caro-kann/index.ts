@@ -75,7 +75,7 @@ const SHARED = {
   fairTrade: v("fair-trade", "Bishops swap. That's a fair trade, three for three!"),
 };
 
-/** Blueprint step helpers: `k` = a kid move with a voice line, `o` = an opponent move. */
+/** Blueprint step helpers: `k` = a player move with a voice line, `o` = an opponent move. */
 const arrow = (orig: Square, dest: Square, brush: DrawableShape["brush"] = "emerald"): DrawableShape[] => [{ orig, dest, brush }];
 const step = (moveSan: string, shapes: DrawableShape[] = [], voice?: VoiceLine): BlueprintStep => ({ moveSan, shapes, ...(voice ? { voice } : {}) });
 
@@ -93,6 +93,7 @@ const helperPawn: OpeningNode = {
   id: "caro-kann.helper-pawn",
   order: 1,
   title: "The Helper Pawn",
+  bookName: "Caro-Kann: 1.e4 c6 2.d4 d5",
   shortLabel: "Helper",
   kind: "concept",
   startingFen: START_FEN,
@@ -160,6 +161,7 @@ const advanceEscape: OpeningNode = {
   id: "caro-kann.advance-escape",
   order: 2,
   title: "The Great Escape",
+  bookName: "Advance Variation: 3.e5 Bf5",
   shortLabel: "Escape",
   kind: "concept",
   startingFen: START_FEN,
@@ -235,6 +237,7 @@ const exchangeActivate: OpeningNode = {
   id: "caro-kann.exchange-activate",
   order: 3,
   title: "Take Back and Wake Up",
+  bookName: "Exchange Variation: 3.exd5 cxd5",
   shortLabel: "Swap",
   kind: "concept",
   startingFen: START_FEN,
@@ -318,6 +321,7 @@ const kickTheQueen: OpeningNode = {
   id: "caro-kann.kick-the-queen",
   order: 4,
   title: "Kick the Queen",
+  bookName: "2.Bc4 and early queen attacks",
   shortLabel: "Kick",
   kind: "tactics",
   startingFen: START_FEN,
@@ -403,6 +407,7 @@ const sameShieldVsD4: OpeningNode = {
   id: "caro-kann.same-shield-vs-d4",
   order: 5,
   title: "Same Shield, New Start",
+  bookName: "A Slav-style setup against 1.d4",
   shortLabel: "Vs d-pawn",
   kind: "concept",
   startingFen: START_FEN,
@@ -484,6 +489,7 @@ const caroBossArena: OpeningNode = {
   id: "caro-kann.caro-boss-arena",
   order: 6,
   title: "Shield Boss Arena",
+  bookName: "Classical Variation: 3.Nc3 dxe4 4.Nxe4 Bf5",
   shortLabel: "Boss",
   kind: "boss",
   startingFen: START_FEN,
@@ -604,6 +610,7 @@ const shieldVsAnything: OpeningNode = {
   id: "caro-kann.shield-vs-anything",
   order: 7,
   title: "Shield vs Anything",
+  bookName: "Against the Réti, the English and flank openings",
   shortLabel: "Any start",
   kind: "concept",
   startingFen: START_FEN,
@@ -732,6 +739,7 @@ const plugin: OpeningPlugin = {
   id: "caro-kann",
   order: 2,
   title: "Caro-Kann Shield",
+  bookName: "Caro-Kann Defence",
   subtitle: "Black",
   repertoireSlot: "black-vs-e4",
   playerColor: "b",

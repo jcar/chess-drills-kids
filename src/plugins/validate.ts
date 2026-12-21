@@ -44,7 +44,7 @@ export function validatePlugin(p: OpeningPlugin): string[] {
       continue;
     }
     if (n.leadInOpponentMoveSan) {
-      if (game.turn() === p.playerColor) err(`${n.id}: lead-in given but it's the kid's turn at the start`);
+      if (game.turn() === p.playerColor) err(`${n.id}: lead-in given but it's the player's turn at the start`);
       try {
         game.move(n.leadInOpponentMoveSan);
       } catch {

@@ -32,6 +32,15 @@ describe("plugin registry", () => {
 
 for (const plugin of PLUGINS) {
   describe(`plugin ${plugin.id}`, () => {
+    it("book names, when given, are short on-screen text", () => {
+      for (const name of [plugin.bookName, ...plugin.nodes.map((n) => n.bookName)]) {
+        if (name === undefined) continue;
+        expect(name.trim()).toBe(name);
+        expect(name.length).toBeGreaterThan(0);
+        expect(name.length).toBeLessThanOrEqual(64);
+      }
+    });
+
     for (const node of plugin.nodes) {
       describe(node.id, () => {
         const positions = [node.startingFen, ...node.engineCheckedLines.map((l) => {

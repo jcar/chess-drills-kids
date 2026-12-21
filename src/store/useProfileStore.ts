@@ -1,8 +1,8 @@
-// Kid profiles and progress, on this device only. Names are typed in by a
+// Player profiles and progress, on this device only. Names are typed in by a
 // parent; nothing here ever leaves the iPad except a backup file the parent
-// saves. Never put a real kid's name in code, tests or fixtures.
+// saves. Never put a real player's name in code, tests or fixtures.
 import type { OpeningPlugin } from "../plugins/types.ts";
-import { adaptLevel, type Level } from "../game/levels.ts";
+import { adaptLevel, LEVELS, type Level, type LevelConfig } from "../game/levels.ts";
 import { earnedBelt, type BeltId } from "../game/belts.ts";
 import { BOSS_NODE_IDS } from "../plugins/registry.ts";
 import { createLocalStore, useLocalStore } from "./localStore.ts";
@@ -16,14 +16,14 @@ export interface NodeProgress {
   plays: number;
 }
 
-/** What went wrong in a position the kid should see again (parent area + review queue). */
+/** What went wrong in a position the player should see again (parent area + review queue). */
 export type MissKind = "blunder" | "missed-recapture" | "missed-gift" | "missed-mate" | "threat";
 
 export interface MissedPosition {
   id: string;
-  /** Position before the kid's move (recorded from play, not authored). */
+  /** Position before the player's move (recorded from play, not authored). */
   fen: string;
-  kidColor: "w" | "b";
+  playerColor: "w" | "b";
   kind: MissKind;
   playedSan: string;
   /** The move the engine wanted, if known. */
@@ -31,7 +31,7 @@ export interface MissedPosition {
   nodeId: string;
   /** ISO time. */
   at: string;
-  /** When the kid later solved it first try with no clue ("you used to miss this"). */
+  /** When the player later solved it first try with no clue ("you used to miss this"). */
   beatenAt?: string;
 }
 
@@ -43,7 +43,7 @@ export interface ReviewCard {
   id: string;
   source: "drill" | "missed";
   fen: string;
-  kidColor: "w" | "b";
+  playerColor: "w" | "b";
   nodeId: string;
   fsrs: Record<string, unknown>;
 }
@@ -95,7 +95,7 @@ export interface Profile {
 }
 
 export interface ProfilesState {
-  v: 3;
+  v: 4;
   activeId: string;
   profiles: Profile[];
 }
@@ -112,12 +112,19 @@ export function newProfile(id: string, name: string, level: Level = "starter", c
   return { id, name, crest, level, xp: 0, nodes: {}, threatStreak: 0, recentBoss: [], missed: [], cards: {}, days: [], unlockAll: false, stats: emptyStats(), belt: "white", beltPending: null, beltHistory: [] };
 }
 
-const DEFAULTS: ProfilesState = { v: 3, activeId: "p1", profiles: [newProfile("p1", "Player 1")] };
+const DEFAULTS: ProfilesState = { v: 4, activeId: "p1", profiles: [newProfile("p1", "Player 1")] };
+
+/** Saved data up to v3 called the player's side `kidColor`. Reads either name, writes `playerColor`. */
+export function withPlayerColor<T extends { playerColor: "w" | "b" }>(saved: T): T {
+  const { kidColor, ...rest } = saved as T & { kidColor?: unknown };
+  return { ...rest, playerColor: (rest.playerColor ?? kidColor) === "b" ? "b" : "w" } as T;
+}
 
 /**
  * v1 (Milestone 1) had one profile without levels, misses or cards; v2 had no
- * stats or belts. Older profiles start at white with play days counted from `days`;
- * past lessons count at once, so a kid may earn a belt on first open.
+ * stats or belts; v3 named the player's side `kidColor` in misses and cards.
+ * Older profiles start at white with play days counted from `days`; past lessons
+ * count at once, so a player may earn a belt on first open. Nothing is dropped.
  */
 export function migrateProfiles(raw: unknown): ProfilesState | null {
   if (!raw || typeof raw !== "object") return null;
@@ -126,10 +133,12 @@ export function migrateProfiles(raw: unknown): ProfilesState | null {
   const profiles = r.profiles.map((p, i) => {
     const base = { ...newProfile(p.id ?? `p${i + 1}`, p.name ?? `Player ${i + 1}`), ...p } as Profile;
     const stats = { ...emptyStats(), playDays: base.days.length, ...(p.stats ?? {}) };
-    return withBelt({ ...base, stats });
+    const missed = base.missed.map(withPlayerColor);
+    const cards = Object.fromEntries(Object.entries(base.cards).map(([id, c]) => [id, withPlayerColor(c)]));
+    return withBelt({ ...base, stats, missed, cards });
   });
   const activeId = profiles.some((p) => p.id === r.activeId) ? r.activeId! : profiles[0].id;
-  return { v: 3, activeId, profiles };
+  return { v: 4, activeId, profiles };
 }
 
 
@@ -151,6 +160,11 @@ export function useActiveProfile(): Profile {
   return s.profiles.find((p) => p.id === s.activeId) ?? s.profiles[0];
 }
 
+/** The active player's level settings (captions, notation, clue timing…). */
+export function useLevelConfig(): LevelConfig {
+  return LEVELS[useActiveProfile().level];
+}
+
 /** For non-React code (lesson controller): read at call time, never during render. */
 export function activeProfile(): Profile {
   const s = profilesStore.getSnapshot();
@@ -165,7 +179,7 @@ export function updateActive(fn: (p: Profile) => Profile) {
   updateProfile(profilesStore.getSnapshot().activeId, fn);
 }
 
-/** A skill the kid just showed. Belts are re-checked. */
+/** A skill the player just showed. Belts are re-checked. */
 export function recordStat(kind: StatKind, n = 1) {
   if (n <= 0) return;
   updateActive((p) => withBelt({ ...p, stats: { ...p.stats, [kind]: p.stats[kind] + n } }));

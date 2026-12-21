@@ -1,4 +1,4 @@
-// One kid's missed positions: a list, and a board for the chosen one with the
+// One player's missed positions: a list, and a board for the chosen one with the
 // move they played in crimson and the engine's move in emerald.
 
 import { Chess, type Square } from "chess.js";
@@ -53,7 +53,7 @@ export function MissedPositions({ profile, ask }: { profile: Profile; ask: (r: C
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div>
             <div className="mx-auto max-w-[420px]">
-              <StaticBoard fen={chosen.fen} orientation={chosen.kidColor} arrows={arrowsFor(chosen)} testId="missed-board" title="missed position" />
+              <StaticBoard fen={chosen.fen} orientation={chosen.playerColor} arrows={arrowsFor(chosen)} testId="missed-board" title="missed position" />
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-base">
               <span className="flex items-center gap-2">

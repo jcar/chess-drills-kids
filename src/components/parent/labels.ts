@@ -1,4 +1,4 @@
-// Parent-facing words (parents can read; no voice needed here).
+// Words for the settings area (whoever is there can read; no voice needed).
 
 import { LEVELS, type Level, type LevelConfig } from "../../game/levels.ts";
 import type { MissKind } from "../../store/useProfileStore.ts";
@@ -23,10 +23,13 @@ export const MISS_TONE: Record<MissKind, string> = {
 export function levelBlurb(cfg: LevelConfig): string {
   const text = [
     cfg.guidedExtra ? `${cfg.guidedExtra} extra guided moves` : "no extra guided moves",
-    `Threat Check always on until ${cfg.threatAlwaysUntil} spots in a row`,
+    cfg.threatAlwaysUntil > 0 ? `Threat Check always on until ${cfg.threatAlwaysUntil} spots in a row` : "Threat Check only now and then",
     `${cfg.takeBacks} take-back${cfg.takeBacks === 1 ? "" : "s"} per boss game`,
     cfg.touchMove ? "touch-move" : "no touch-move",
-    cfg.botTempScale > 1 || cfg.botHangBonus > 0 ? "a gentler bot" : "a full-strength bot",
+    cfg.botDepthBonus > 0 ? "a tougher bot" : cfg.botTempScale > 1 || cfg.botHangBonus > 0 ? "a gentler bot" : "a full-strength bot",
+    ...(cfg.autoClue === "never" ? ["clues only when asked for"] : []),
+    ...(cfg.captions ? ["the coach's words as text"] : []),
+    ...(cfg.notation ? ["notation and book names"] : []),
   ].join(", ");
   return text[0].toUpperCase() + text.slice(1);
 }

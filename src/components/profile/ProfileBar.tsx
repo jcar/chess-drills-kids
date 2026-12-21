@@ -1,5 +1,5 @@
-// Home-screen profile switcher: one big crest per kid (the picture is what a
-// pre-reader recognises), one tap to switch, plus a small grown-ups door.
+// Home-screen profile switcher: one big crest per player (the picture is what a
+// pre-reader recognises), one tap to switch, plus a small settings door.
 
 import { Lock } from "lucide-react";
 import { switchProfile, useProfiles } from "../../store/useProfileStore.ts";
@@ -38,7 +38,7 @@ export function ProfileBar() {
       <button
         className="grid h-[60px] w-[60px] shrink-0 place-items-center rounded-2xl text-slate-500 active:bg-white/10"
         onClick={() => goParentRoute("parent")}
-        aria-label="Grown-ups"
+        aria-label="Settings"
         data-testid="open-parent"
       >
         <Lock size={26} />

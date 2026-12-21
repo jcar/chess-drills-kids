@@ -1,4 +1,4 @@
-// Grades every kid move at full strength (SPEC §5, reworked in §12 round 2). The
+// Grades every player move at full strength (SPEC §5, reworked in §12 round 2). The
 // engine decides what is good chess; the node's predicates and the opening
 // principles add the teaching layer on top.
 //
@@ -31,13 +31,13 @@ export type Verdict =
   | "principle"
   /** Playable, nothing to say. */
   | "okay"
-  /** Noticeably weaker than best, but nothing a kid can see is lost: no undo. */
+  /** Noticeably weaker than best, but nothing a player can see is lost: no undo. */
   | "slip"
-  /** Loses material a kid can see, or allows mate. */
+  /** Loses material a player can see, or allows mate. */
   | "blunder"
-  /** The opponent just took a piece, and the kid didn't take back. */
+  /** The opponent just took a piece, and the player didn't take back. */
   | "missed-recapture"
-  /** The opponent left something hanging and the kid didn't take it. */
+  /** The opponent left something hanging and the player didn't take it. */
   | "missed-gift"
   /** Mate in one was there. */
   | "missed-mate";
@@ -56,7 +56,7 @@ export const THRESHOLDS = {
   blunderAny: 300,
   /** Pawns of material that must be lost for a material blunder. */
   material: 2,
-  /** If the kid is still this far ahead after the move, it's never a blunder. */
+  /** If the player is still this far ahead after the move, it's never a blunder. */
   stillWinning: 400,
   /** cp lost allowed when grabbing a gift. */
   gift: 25,
@@ -74,16 +74,16 @@ export interface ClassifyInput {
   cpLoss: number;
   bestCp: number;
   playedCp: number;
-  /** Pawns of material the played line ends up behind the best line (kid's view). */
+  /** Pawns of material the played line ends up behind the best line (player's view). */
   materialDrop: number;
   isCapture: boolean;
-  /** How much the opponent's previous move gave away, from the kid's view (0 if unknown). */
+  /** How much the opponent's previous move gave away, from the player's view (0 if unknown). */
   opponentDropCp: number;
   /** The best move wins ≥ 2 pawns of material the opponent just left hanging. */
   giftAvailable: boolean;
   mateInOne: boolean;
   playedMates: boolean;
-  /** The opponent just captured, a sound recapture existed, and the kid didn't recapture. */
+  /** The opponent just captured, a sound recapture existed, and the player didn't recapture. */
   missedRecapture: boolean;
   habit: HabitTrapMatch | null;
   principle: VoiceLine | null;
@@ -163,10 +163,10 @@ function soundRecaptures(fen: string, last: LastMove | undefined, lines: PvLine[
 function giftIn(fen: string, best: PvLine | undefined, opponentDropCp: number): boolean {
   if (!best || opponentDropCp < THRESHOLDS.giftDrop) return false;
   const g = new Chess(fen);
-  const kid = g.turn();
+  const player = g.turn();
   const first = g.move({ from: best.uci.slice(0, 2), to: best.uci.slice(2, 4), promotion: best.uci[4] ?? "q" });
   if (!first.captured) return false;
-  return settledBalance(fen, best.pv, kid) - materialBalance(new Chess(fen), kid) >= THRESHOLDS.material;
+  return settledBalance(fen, best.pv, player) - materialBalance(new Chess(fen), player) >= THRESHOLDS.material;
 }
 
 const isMateInOne = (l: PvLine | undefined) => !!l && l.mate === 1;
@@ -185,7 +185,7 @@ export interface Hunt {
 }
 
 /**
- * Something the kid should find before moving: a mate in one, a free piece, or (when
+ * Something the player should find before moving: a mate in one, a free piece, or (when
  * `withRecapture`) a piece to take back. Uses the cached analysis of `fen`.
  */
 export function huntFor(fen: string, a: Analysis, opts: { prevPlayedCp?: number; last?: LastMove; withRecapture: boolean }): Hunt | null {
@@ -209,9 +209,9 @@ export function huntFor(fen: string, a: Analysis, opts: { prevPlayedCp?: number;
 export interface GradeContext {
   node?: OpeningNode;
   stage: Stage;
-  /** How much the opponent's last move gave away (kid's view). Overrides `prevPlayedCp`. */
+  /** How much the opponent's last move gave away (player's view). Overrides `prevPlayedCp`. */
   opponentDropCp?: number;
-  /** The kid's score after their previous move. With this position's best score it tells how much the opponent's reply gave away. */
+  /** The player's score after their previous move. With this position's best score it tells how much the opponent's reply gave away. */
   prevPlayedCp?: number;
   /** The opponent's last move, for recaptures. */
   lastOpponentMove?: LastMove;
@@ -224,13 +224,13 @@ export interface Grade {
   /** Boss/free: loses material, so offer a take-back. */
   serious: boolean;
   cpLoss: number;
-  /** Kid's view, before the move. */
+  /** Player's view, before the move. */
   bestCp: number;
-  /** Kid's view, after the move (as the engine expects play to go). */
+  /** Player's view, after the move (as the engine expects play to go). */
   playedCp: number;
   bestUci: string | null;
   bestSan: string | null;
-  /** The opponent's best reply to the kid's move (shown, then rewound, after a blunder). */
+  /** The opponent's best reply to the player's move (shown, then rewound, after a blunder). */
   refutationUci: string | null;
   san: string;
   /** The coach's line for a mistake or a special moment (null for routine moves). */
@@ -239,7 +239,7 @@ export interface Grade {
   praise: VoiceLine | null;
   /** Shown with the line. */
   shapes: DrawableShape[];
-  /** Shown after an undo, until the kid's next move. */
+  /** Shown after an undo, until the player's next move. */
   afterShapes: DrawableShape[];
   habit: HabitTrapMatch | null;
   isTheme: boolean;
@@ -286,10 +286,10 @@ export async function gradeMove(engine: EngineLike, fenBefore: string, uci: stri
   const best = a.lines[0];
   if (!best || !played || aborted) return { ...base, verdict: "okay", undo: false, serious: false, cpLoss: 0, bestCp: 0, playedCp: 0, aborted: true };
 
-  const kid = before.turn();
+  const player = before.turn();
   const cpLoss = Math.max(0, clamp(best.cp) - clamp(played.cp));
   const opponentDropCp = ctx.opponentDropCp ?? (ctx.prevPlayedCp !== undefined ? best.cp - ctx.prevPlayedCp : 0);
-  const materialDrop = settledBalance(fenBefore, best.pv, kid) - settledBalance(fenBefore, played.pv, kid);
+  const materialDrop = settledBalance(fenBefore, best.pv, player) - settledBalance(fenBefore, played.pv, player);
   const recaptures = soundRecaptures(fenBefore, ctx.lastOpponentMove, a.lines);
   const recaptured = !!move.captured && move.to === ctx.lastOpponentMove?.to;
   const giftAvailable = giftIn(fenBefore, best, opponentDropCp);

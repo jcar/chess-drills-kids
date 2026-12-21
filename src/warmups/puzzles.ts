@@ -53,7 +53,7 @@ export function puzzlePosition(p: Puzzle): PuzzlePosition {
   return { fen, lastMove: last ? [last.from, last.to] : undefined, answerUci: uciOf(answer), answerFrom: answer.from, answerTo: answer.to };
 }
 
-/** Did the kid's move (UCI) solve it? Mate in One takes any mating move. */
+/** Did the player's move (UCI) solve it? Mate in One takes any mating move. */
 export function solves(p: Puzzle, fen: string, uci: string): boolean {
   const g = new Chess(fen);
   let mv;
@@ -66,7 +66,7 @@ export function solves(p: Puzzle, fen: string, uci: string): boolean {
   return mv.san === p.answer;
 }
 
-/** The puzzle at a kid's running index (wraps around). */
+/** The puzzle at a player's running index (wraps around). */
 export function puzzleAt(kind: PuzzleKind, index: number): Puzzle {
   const list = puzzlesOf(kind);
   return list[((index % list.length) + list.length) % list.length];

@@ -1,4 +1,4 @@
-// The door to the grown-ups' area. Adapted from Chess Quest
+// The door to the settings area (players, levels, backup). Adapted from Chess Quest
 // (../chess-club/src/app/parent/Parent.tsx `Gate`): a times-table question a
 // 5–7-year-old can't answer by tapping around, with the answer typed in.
 
@@ -12,7 +12,7 @@ export function ParentGate({ onPass, onCancel }: { onPass: () => void; onCancel:
   const [wrong, setWrong] = useState(false);
   return (
     <main className="h-app flex flex-col items-center justify-center gap-6 px-6 text-center" data-testid="parent-gate">
-      <h1 className="text-3xl font-black">For grown-ups</h1>
+      <h1 className="text-3xl font-black">Settings</h1>
       <form
         className="flex flex-col items-center gap-4"
         onSubmit={(e) => {

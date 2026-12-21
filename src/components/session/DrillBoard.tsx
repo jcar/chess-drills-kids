@@ -1,6 +1,6 @@
 // One review position (Shield Check or Tournament Warm-up), graded live by the
 // coach. A sound move ("great" or "gift") passes. Anything else: the coach says
-// why with arrows, the board rewinds, the strong move is drawn, and the kid plays it.
+// why with arrows, the board rewinds, the strong move is drawn, and the player plays it.
 // Stuck? The clue ladder (idle timer or the lightbulb) makes the piece glow, then
 // draws the move. A wrong move already shows the whole move, the ladder's top step.
 
@@ -23,13 +23,13 @@ import { useClueLadder } from "../board/useClueLadder.ts";
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let rightIndex = 0;
-/** How long an old mistake (`ghost`) stays drawn beside the kid's new answer. */
+/** How long an old mistake (`ghost`) stays drawn beside the player's new answer. */
 const GHOST_MS = 1600;
 
 type Phase = "play" | "grading" | "explain" | "show" | "finished";
 
 export interface DrillDoneInfo {
-  /** The kid's first move was the good one. */
+  /** The player's first move was the good one. */
   firstTry: boolean;
   /** A clue (or the shown answer after a miss) helped. */
   clued: boolean;
@@ -37,20 +37,20 @@ export interface DrillDoneInfo {
 
 export interface DrillBoardProps {
   fen: string;
-  kidColor: Color;
+  playerColor: Color;
   /** The lesson node the drill belongs to (plan moves count); omit for missed positions. */
   node?: OpeningNode;
   locked?: boolean;
   /**
    * An old wrong move here. After a first-try, no-clue solve it is drawn as a faded
-   * crimson arrow beside the kid's green one ("you used to miss this").
+   * crimson arrow beside the player's green one ("you used to miss this").
    */
   ghost?: [Square, Square];
   onBusy?: (busy: boolean) => void;
   onDone: (good: boolean, info: DrillDoneInfo) => void;
 }
 
-export function DrillBoard({ fen: startFen, kidColor, node, locked, ghost, onBusy, onDone }: DrillBoardProps) {
+export function DrillBoard({ fen: startFen, playerColor, node, locked, ghost, onBusy, onDone }: DrillBoardProps) {
   const [fen, setFen] = useState(startFen);
   const [phase, setPhase] = useState<Phase>("play");
   const [shapes, setShapes] = useState<DrawableShape[]>([]);
@@ -72,12 +72,13 @@ export function DrillBoard({ fen: startFen, kidColor, node, locked, ghost, onBus
   }, [startFen]);
 
   const turn = fen.split(" ")[1] === "b" ? "b" : "w";
-  const canMove = !locked && (phase === "play" || phase === "show") && turn === kidColor;
+  const canMove = !locked && (phase === "play" || phase === "show") && turn === playerColor;
   const clue = useClueLadder({
     posKey: startFen,
     active: canMove && phase === "play" && fen === startFen,
     idleMs: clueMs ?? level.clueIdleMs,
     stepMs: clueMs ?? level.clueStepMs,
+    auto: level.autoClue !== "never",
     find: async () => {
       const uci = clueMove(startFen, await coachAnalysis(getEngine(), startFen, COACH), node?.isThemeMove);
       return uci ? moveClue(uci) : null;
@@ -122,7 +123,7 @@ export function DrillBoard({ fen: startFen, kidColor, node, locked, ghost, onBus
     setPhase("grading");
     const grade = await gradeMove(getEngine(), startFen, mv.lan, { stage: "recall", node }, COACH);
     if (!alive.current) return;
-    // An engine hiccup shouldn't count against the kid.
+    // An engine hiccup shouldn't count against the player.
     const good = grade.aborted || grade.verdict === "great" || grade.verdict === "gift";
     if (good) {
       sfx.chime(3);
@@ -167,16 +168,16 @@ export function DrillBoard({ fen: startFen, kidColor, node, locked, ghost, onBus
     <div className="contents" data-clue={step}>
       <ChessgroundBoard
         fen={fen}
-        orientation={kidColor}
+        orientation={playerColor}
         turnColor={turn}
-        movableColor={canMove ? kidColor : null}
+        movableColor={canMove ? playerColor : null}
         dests={dests}
         lastMove={lastMove}
         check={new Chess(fen).inCheck()}
         shapes={boardShapes}
         onMove={(from, to) => void onMove(from, to)}
       />
-      <ShellClueButton step={step} ready={canMove && phase === "play" && fen === startFen} onTap={clue.tap} />
+      <ShellClueButton step={step} ready={canMove && phase === "play" && fen === startFen} pulse={clue.pulse} onTap={clue.tap} />
     </div>
   );
 }

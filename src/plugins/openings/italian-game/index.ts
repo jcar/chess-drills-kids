@@ -52,7 +52,7 @@ function blueprint(moves: string, say: Record<number, [VoiceLine, DrawableShape[
 
 const arrow = (orig: DrawableShape["orig"], dest: DrawableShape["orig"], brush: DrawableShape["brush"] = "emerald"): DrawableShape[] => [{ orig, dest, brush }];
 
-/** A review drill: a position (moves from the start, kid to move) and the plan move the hint shows. */
+/** A review drill: a position (moves from the start, player to move) and the plan move the hint shows. */
 export type Drill = [position: string, answer: string];
 const drillLines = (drills: Drill[]) => drills.map(([pos, answer]) => `${pos} ${answer}`);
 
@@ -86,6 +86,7 @@ const aimTheArrow: OpeningNode = {
   id: "italian-game.aim-the-arrow",
   order: 1,
   title: "Aim the Arrow",
+  bookName: "Giuoco Pianissimo: d3, c3 and h3",
   shortLabel: "Arrow",
   kind: "concept",
   startingFen: START_FEN,
@@ -146,6 +147,7 @@ const guardTheCenter: OpeningNode = {
   id: "italian-game.guard-the-center",
   order: 2,
   title: "Guard the Center",
+  bookName: "Two Knights Defence (4.d3); Petrov's Defence (3.Nc3)",
   shortLabel: "Guard",
   kind: "concept",
   startingFen: START_FEN,
@@ -206,6 +208,7 @@ const kickTheQueen: OpeningNode = {
   id: "italian-game.kick-the-queen",
   order: 3,
   title: "Kick the Queen",
+  bookName: "Scandinavian Defence: 2.exd5 Qxd5 3.Nc3",
   shortLabel: "Kick",
   kind: "tactics",
   startingFen: START_FEN,
@@ -272,6 +275,7 @@ const bigCenter: OpeningNode = {
   id: "italian-game.big-center",
   order: 4,
   title: "Big Center",
+  bookName: "Against the Pirc, Sicilian, French, Caro-Kann and Alekhine",
   shortLabel: "Center",
   kind: "concept",
   startingFen: START_FEN,
@@ -329,6 +333,7 @@ const weakSpotTricks: OpeningNode = {
   id: "italian-game.weak-spot-tricks",
   order: 5,
   title: "Weak-Spot Tricks",
+  bookName: "Tactics on f7: Ng5, Nxf7 and the …Nd4 trap",
   shortLabel: "Tricks",
   kind: "tactics",
   startingFen: START_FEN,
@@ -388,6 +393,7 @@ const arrowBossArena: OpeningNode = {
   id: "italian-game.arrow-boss-arena",
   order: 6,
   title: "Arrow Boss Arena",
+  bookName: "Italian Game: the full setup",
   shortLabel: "Boss",
   kind: "boss",
   startingFen: START_FEN,
@@ -441,6 +447,7 @@ const plugin: OpeningPlugin = {
   id: "italian-game",
   order: 3,
   title: "Italian Arrow",
+  bookName: "Italian Game",
   subtitle: "White",
   repertoireSlot: "white-main",
   playerColor: "w",

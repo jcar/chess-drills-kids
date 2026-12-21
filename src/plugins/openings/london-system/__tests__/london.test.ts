@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import london, { DRILLS } from "../index.ts";
 import { LINES, calm, e3BeforeBishop, hintSan, isLondonMove, nc3BlocksPyramid } from "../predicates.ts";
 import { pluginLines } from "../../../validate.ts";
-import { branchBonuses } from "../../../../engine/KidBotAdapter.ts";
+import { branchBonuses } from "../../../../engine/BotAdapter.ts";
 import { after, sanList } from "../../../../chess/position.ts";
 import type { OpeningNode } from "../../../types.ts";
 
@@ -120,7 +120,7 @@ describe("praise", () => {
 describe("review drills", () => {
   for (const n of london.nodes) {
     const drills = DRILLS[n.id];
-    it(`${n.id}: 5–8 drills, kid to move, the hint shows the plan move`, () => {
+    it(`${n.id}: 5–8 drills, player to move, the hint shows the plan move`, () => {
       expect(drills.length).toBeGreaterThanOrEqual(5);
       expect(drills.length).toBeLessThanOrEqual(8);
       expect(n.reviewDrills).toEqual(drills.map(([pos]) => pos));
@@ -215,7 +215,7 @@ describe("queen raids: out of 1.4, taught in 1.6 (parent's decision, SPEC §12)"
     for (const line of [raidLine, "d4 e6 Bf4 Qf6", "d4 e6 Bf4 Qh4"]) {
       const sans = sanList(line);
       sans.forEach((san, i) => {
-        if (i % 2 === 0) return; // the kid's moves
+        if (i % 2 === 0) return; // the player's moves
         const bonuses = branchBonuses(raid, after(sans.slice(0, i).join(" ")));
         if (line === raidLine && san === "Qa3") return; // the queen's only square
         const best = Math.max(...Object.values(bonuses));

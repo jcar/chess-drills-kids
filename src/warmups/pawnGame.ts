@@ -133,7 +133,7 @@ function isPassed(state: PawnState, pawn: Square, side: Side): boolean {
 /**
  * A simple bot for the side to move: wins at once when it can, stops an enemy pawn
  * that's about to get through, likes safe captures and safe passed pawns. `wildness`
- * is the chance of a random move instead (easier for Starter kids).
+ * is the chance of a random move instead (easier for Starter players).
  */
 export function botPawnMove(state: PawnState, rng: () => number = Math.random, wildness = 0): PawnMove | null {
   const me = state.turn;

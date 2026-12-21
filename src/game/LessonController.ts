@@ -7,7 +7,7 @@ import { Chess, type Color, type Square } from "chess.js";
 import { CORE } from "../lines/core.ts";
 import { PROGRESS } from "../lines/progress.ts";
 import { coachAnalysis, gradeMove, huntFor, type Grade, type Hunt, type LastMove, type Stage } from "../engine/CoachEvaluator.ts";
-import { chooseBotMove } from "../engine/KidBotAdapter.ts";
+import { chooseBotMove } from "../engine/BotAdapter.ts";
 import { COACH } from "../engine/config.ts";
 import type { ExplorerTree } from "../engine/explorer.ts";
 import { newDangers, type Danger } from "../engine/threats.ts";
@@ -41,15 +41,15 @@ export interface LessonState {
   /** Board locked: engine thinking or animating. */
   busy: boolean;
   blueprintDone: boolean;
-  kidMoves: number;
-  /** Kid moves in this boss game. */
+  playerMoves: number;
+  /** Player moves in this boss game. */
   bossMoves: number;
   /** Great moves in a row. */
   streak: number;
   xp: number;
   /** Serious mistakes in the boss game (taken back or not). */
   blunders: number;
-  /** Engine eval, kid's view. */
+  /** Engine eval, player's view. */
   meterCp: number;
   threat: { dangers: Danger[]; tries: number } | null;
   /** A pre-move prompt: "Something's free!", "You can checkmate!", "Take it back!". */
@@ -70,28 +70,32 @@ export interface LessonState {
   mood: CoachMood;
   /** Clues shown in this stage (a boss game with none is a "solo" win): one per position. */
   cluesUsed: number;
-  /** The clue ladder at the kid's current position: 0 none, 1 the piece glows, 2 the move. */
+  /** The clue ladder at the player's current position: 0 none, 1 the piece glows, 2 the move. */
   clue: ClueStep;
   /** Drawn on top of `shapes` while a clue is up. */
   clueShapes: DrawableShape[];
-  /** Boss games without auto clues: the kid has waited a while, so the clue button pulses. */
+  /** Boss games without auto clues: the player has waited a while, so the clue button pulses. */
   cluePulse: boolean;
-  /** The kid is to move and may ask for a clue. */
+  /** The player is to move and may ask for a clue. */
   clueReady: boolean;
-  /** The real-board walkthrough: next step and how many kid moves it has. */
+  /** The real-board walkthrough: next step and how many player moves it has. */
   realBoard: { step: number; total: number; done: boolean } | null;
+  /** The moves on the board, in SAN, from `movesFrom` (shown at levels with notation). */
+  moves: string[];
+  /** The position `moves` start from. */
+  movesFrom: string;
 }
 
 export interface LessonDeps {
   engine: EngineLike;
   explorer: ExplorerTree | null;
-  /** The kid's level, read when a stage starts. */
+  /** The player's level, read when a stage starts. */
   level: () => Level;
-  /** Threat Check spots in a row for this kid (fades the check). */
+  /** Threat Check spots in a row for this player (fades the check). */
   threatStreak: () => number;
   onThreatSpot: (firstTry: boolean) => void;
   onMissed: (m: Omit<MissedPosition, "id" | "at">) => void;
-  /** Returns a level change if finishing this boss game adapted the kid's level. */
+  /** Returns a level change if finishing this boss game adapted the player's level. */
   onFinished: (stars: number, persona: Persona, xp: number, extra: { clean: boolean; solo: boolean }) => "up" | "down" | null;
   /** A skill shown (belts count these). */
   onStat?: (kind: "free" | "mates" | "realBoard") => void;
@@ -128,13 +132,14 @@ const MISS_KINDS: Partial<Record<Grade["verdict"], MissKind>> = {
   "missed-gift": "missed-gift",
   "missed-mate": "missed-mate",
 };
-/** A boss game may end early once the plan is built and the kid has made this many moves. */
+/** A boss game may end early once the plan is built and the player has made this many moves. */
 const BOSS_MIN_MOVES = 8;
 
 export class LessonController {
   state: LessonState;
   private listeners = new Set<() => void>();
   private game: Chess;
+  private gameStart: string;
   private history: string[] = [];
   private prevPlayedCp: number | undefined;
   private lastOpp: LastMove | undefined;
@@ -150,7 +155,7 @@ export class LessonController {
   private timerKey = "";
   private cluedFens = new Set<string>();
   private unwatch: (() => void) | null = null;
-  private readonly kid: Color;
+  private readonly player: Color;
   private readonly plugin: OpeningPlugin;
   private readonly node: OpeningNode;
   private readonly deps: LessonDeps;
@@ -160,9 +165,10 @@ export class LessonController {
     this.plugin = plugin;
     this.node = node;
     this.deps = deps;
-    this.kid = plugin.playerColor;
+    this.player = plugin.playerColor;
     this.rng = deps.rng ?? Math.random;
     this.game = new Chess(node.startingFen);
+    this.gameStart = node.startingFen;
     const level = deps.level();
     this.state = {
       phase: "blueprint",
@@ -171,7 +177,7 @@ export class LessonController {
       shapes: [],
       busy: true,
       blueprintDone: false,
-      kidMoves: 0,
+      playerMoves: 0,
       bossMoves: node.bossMoves ?? 12,
       streak: 0,
       xp: 0,
@@ -195,6 +201,8 @@ export class LessonController {
       level,
       levelChange: null,
       realBoard: null,
+      moves: [],
+      movesFrom: node.startingFen,
     };
   }
 
@@ -210,11 +218,16 @@ export class LessonController {
     this.listeners.forEach((l) => l());
   }
   private syncBoard(extra: Partial<LessonState> = {}) {
-    this.set({ fen: this.game.fen(), dests: legalDests(this.game), ...extra });
+    this.set({ fen: this.game.fen(), dests: legalDests(this.game), moves: this.game.history(), movesFrom: this.gameStart, ...extra });
+  }
+  /** A fresh board; the move list starts over from here. */
+  private newGame(fen: string) {
+    this.game = new Chess(fen);
+    this.gameStart = fen;
   }
 
-  get kidColor(): Color {
-    return this.kid;
+  get playerColor(): Color {
+    return this.player;
   }
   private get cfg() {
     return LEVELS[this.state.level];
@@ -237,7 +250,7 @@ export class LessonController {
   async startBlueprint() {
     const run = ++this.run;
     this.watchSpeaking();
-    this.game = new Chess(this.node.startingFen);
+    this.newGame(this.node.startingFen);
     this.set({ phase: "blueprint", blueprintDone: false, busy: true, shapes: [], lastMove: undefined });
     this.syncBoard();
     await pause(500);
@@ -265,7 +278,7 @@ export class LessonController {
     const run = ++this.run;
     stopSpeaking();
     this.deps.engine.abortAnalysis();
-    this.game = new Chess(this.node.startingFen);
+    this.newGame(this.node.startingFen);
     this.history = [];
     this.prevPlayedCp = undefined;
     this.lastOpp = undefined;
@@ -283,7 +296,7 @@ export class LessonController {
       busy: true,
       shapes: [],
       lastMove: undefined,
-      kidMoves: 0,
+      playerMoves: 0,
       threat: null,
       hunt: null,
       offer: false,
@@ -303,11 +316,11 @@ export class LessonController {
     const prompt = phase === "guided" ? this.node.guidedPrompt : phase === "recall" ? this.node.recallPrompt : CORE.bossIntro;
     const solo = phase === "boss" && this.deps.soloChallenge?.() ? [PROGRESS.soloChallenge] : [];
     const said = speak(phase === "guided" ? [CORE.letsBuild, prompt] : [prompt, ...solo]);
-    if (this.kid === "b" && this.node.leadInOpponentMoveSan) {
+    if (this.player === "b" && this.node.leadInOpponentMoveSan) {
       await pause(900);
       if (run !== this.run) return;
       this.playOpponent(this.node.leadInOpponentMoveSan);
-    } else if (this.game.turn() !== this.kid) {
+    } else if (this.game.turn() !== this.player) {
       await said;
       if (run !== this.run) return;
       await this.botMove(run);
@@ -338,9 +351,9 @@ export class LessonController {
     void speak(CORE.touchMove);
   }
 
-  async kidMove(from: Square, to: Square) {
+  async playerMove(from: Square, to: Square) {
     const s = this.state;
-    if (s.busy || s.threat || s.offer || this.game.turn() !== this.kid || !this.stage) return;
+    if (s.busy || s.threat || s.offer || this.game.turn() !== this.player || !this.stage) return;
     const run = this.run;
     const stage = this.stage;
     const fenBefore = this.game.fen();
@@ -379,7 +392,7 @@ export class LessonController {
 
     const kind = MISS_KINDS[g.verdict];
     if (kind && !g.aborted) {
-      this.deps.onMissed({ fen: fenBefore, kidColor: this.kid, kind, playedSan: g.san, bestSan: g.bestSan, nodeId: this.node.id });
+      this.deps.onMissed({ fen: fenBefore, playerColor: this.player, kind, playedSan: g.san, bestSan: g.bestSan, nodeId: this.node.id });
     }
 
     // Practice stages: show, explain, rewind.
@@ -446,7 +459,7 @@ export class LessonController {
     this.wrongTry();
   }
 
-  /** Boss/free: the kid takes the last move back. */
+  /** Boss/free: the player takes the last move back. */
   acceptTakeBack() {
     const p = this.pending;
     if (!this.state.offer || !p) return;
@@ -458,7 +471,7 @@ export class LessonController {
     this.syncBoard({ lastMove: p.prevLast, shapes: p.grade.afterShapes.length ? p.grade.afterShapes : p.grade.shapes, offer: false, takeBacksLeft: left, busy: false });
   }
 
-  /** Boss/free: the kid keeps the move. */
+  /** Boss/free: the player keeps the move. */
   async declineTakeBack() {
     const p = this.pending;
     if (!this.state.offer || !p) return;
@@ -473,8 +486,8 @@ export class LessonController {
     const last = this.game.history({ verbose: true }).at(-1);
     if (last) this.history.push(last.san);
     this.prevPlayedCp = g.aborted ? this.prevPlayedCp : g.playedCp;
-    const kidMoves = this.state.kidMoves + 1;
-    this.set({ kidMoves, meterCp: g.aborted ? this.state.meterCp : g.playedCp });
+    const playerMoves = this.state.playerMoves + 1;
+    this.set({ playerMoves, meterCp: g.aborted ? this.state.meterCp : g.playedCp });
 
     if (this.game.isGameOver()) {
       await said;
@@ -486,13 +499,13 @@ export class LessonController {
       this.set({ planBuilt: true });
     }
     const practiceMoves = p === "guided" ? this.node.stageMoves.guided + this.cfg.guidedExtra : p === "recall" ? this.node.stageMoves.recall : Infinity;
-    if ((p === "guided" || p === "recall") && kidMoves >= practiceMoves) {
+    if ((p === "guided" || p === "recall") && playerMoves >= practiceMoves) {
       await said;
       await pause(500);
       if (run !== this.run) return;
       return this.startStage(p === "guided" ? "recall" : "boss");
     }
-    if (p === "boss" && (kidMoves >= this.state.bossMoves || (this.state.planBuilt && kidMoves >= BOSS_MIN_MOVES))) {
+    if (p === "boss" && (playerMoves >= this.state.bossMoves || (this.state.planBuilt && playerMoves >= BOSS_MIN_MOVES))) {
       await said;
       if (run !== this.run) return;
       return this.scoreBoss(run);
@@ -513,6 +526,8 @@ export class LessonController {
       rng: this.rng,
       tempScale: this.cfg.botTempScale,
       hangBonus: this.cfg.botHangBonus,
+      hangScale: this.cfg.botHangScale,
+      depthBonus: this.cfg.botDepthBonus,
     });
     if (run !== this.run || !choice) return;
     await pause(300);
@@ -521,7 +536,7 @@ export class LessonController {
     this.playOpponent(choice.san);
     if (this.game.isGameOver()) return this.finishGame(run);
 
-    const dangers = newDangers(before, this.game.fen(), this.kid);
+    const dangers = newDangers(before, this.game.fen(), this.player);
     if (this.game.inCheck()) {
       void speak(CORE.checkAbc);
     } else if (dangers.length && this.threatCheckOn()) {
@@ -534,7 +549,7 @@ export class LessonController {
     this.prefetch(run);
   }
 
-  /** Start the coach's search of the kid's position now; when it lands, maybe prompt a hunt. */
+  /** Start the coach's search of the player's position now; when it lands, maybe prompt a hunt. */
   private prefetch(run: number, hunts = true) {
     const fen = this.game.fen();
     const a = coachAnalysis(this.deps.engine, fen, COACH);
@@ -551,7 +566,7 @@ export class LessonController {
     });
   }
 
-  /** Always on while learning; fades as the kid keeps spotting threats; never in boss games. */
+  /** Always on while learning; fades as the player keeps spotting threats; never in boss games. */
   private threatCheckOn(): boolean {
     const p = this.state.phase;
     if (p !== "guided" && p !== "recall") return false;
@@ -575,7 +590,7 @@ export class LessonController {
     }
     sfx.retry();
     void speak(CORE.threatWrong);
-    if (t.tries === 0) this.deps.onMissed({ fen: this.game.fen(), kidColor: this.kid, kind: "threat", playedSan: "", bestSan: null, nodeId: this.node.id });
+    if (t.tries === 0) this.deps.onMissed({ fen: this.game.fen(), playerColor: this.player, kind: "threat", playedSan: "", bestSan: null, nodeId: this.node.id });
     const arrows: DrawableShape[] = t.dangers.flatMap((d) => d.attackers.map((a) => ({ orig: a, dest: d.square, brush: "crimson" as const })));
     this.set({ threat: { ...t, tries: t.tries + 1 }, shapes: arrows });
     this.wrongTry();
@@ -585,7 +600,7 @@ export class LessonController {
     const eval_ = this.state.meterCp;
     const safe = eval_ >= -120;
     const plan = this.state.planBuilt || this.node.evaluateStructure(new Chess(this.game.fen()), [...this.history]).achieved;
-    const ready = eval_ >= (this.kid === "w" ? -25 : -55) && this.state.blunders === 0;
+    const ready = eval_ >= (this.player === "w" ? -25 : -55) && this.state.blunders === 0;
     return { safe, plan, ready, total: [safe, plan, ready].filter(Boolean).length };
   }
 
@@ -619,7 +634,7 @@ export class LessonController {
     this.set({ phase: "free", shapes: [], busy: true, touchMove: false });
     await speak(CORE.keepPlaying);
     if (run !== this.run) return;
-    if (this.game.turn() !== this.kid) await this.botMove(run);
+    if (this.game.turn() !== this.player) await this.botMove(run);
     else {
       this.set({ busy: false });
       this.prefetch(run);
@@ -627,7 +642,7 @@ export class LessonController {
   }
 
   private async finishGame(run: number) {
-    const outcome = this.game.isCheckmate() ? (this.game.turn() === this.kid ? "lost" : "won") : "draw";
+    const outcome = this.game.isCheckmate() ? (this.game.turn() === this.player ? "lost" : "won") : "draw";
     if (this.state.phase === "boss") {
       // The game ended before the boss count: still award stars for the boss game.
       const stars = this.computeStars();
@@ -653,9 +668,9 @@ export class LessonController {
     const run = ++this.run;
     stopSpeaking();
     const { start, moves } = this.recipeMoves();
-    this.game = new Chess(start);
+    this.newGame(start);
     this.realMoves = moves;
-    const total = moves.filter((_, i) => (new Chess(start).turn() === "w" ? i % 2 === 0 : i % 2 === 1) === (this.kid === "w")).length;
+    const total = moves.filter((_, i) => (new Chess(start).turn() === "w" ? i % 2 === 0 : i % 2 === 1) === (this.player === "w")).length;
     this.set({ phase: "real-board", busy: true, shapes: [], lastMove: undefined, hunt: null, offer: false, realBoard: { step: 0, total, done: false } });
     this.syncBoard();
     await speak(CORE.realBoard);
@@ -663,9 +678,9 @@ export class LessonController {
     await this.realBoardAdvance(run);
   }
 
-  /** Play opponent moves automatically, then show an arrow for the kid's next move. */
+  /** Play opponent moves automatically, then show an arrow for the player's next move. */
   private async realBoardAdvance(run: number) {
-    while (this.game.history().length < this.realMoves.length && this.game.turn() !== this.kid) {
+    while (this.game.history().length < this.realMoves.length && this.game.turn() !== this.player) {
       await pause(500);
       if (run !== this.run) return;
       const mv = this.game.move(this.realMoves[this.game.history().length]);
@@ -677,14 +692,15 @@ export class LessonController {
     if (!next) {
       this.deps.onStat?.("realBoard");
       this.set({ realBoard: { ...rb, done: true }, shapes: [], busy: false });
-      await speak(CORE.realBoardDone);
+      // A player who reads notation has no grown-up to show: a plain "Nice one!" instead.
+      await speak(this.cfg.notation ? CORE.great[2] : CORE.realBoardDone);
       return;
     }
     const mv = new Chess(this.game.fen()).move(next);
     this.set({ shapes: [{ orig: mv.from, dest: mv.to, brush: "sapphire" }], busy: false });
   }
 
-  /** The kid made the move on the real board: show it here too. */
+  /** The player made the move on the real board: show it here too. */
   async realBoardNext() {
     const rb = this.state.realBoard;
     if (this.state.phase !== "real-board" || !rb || rb.done || this.state.busy) return;
@@ -714,10 +730,10 @@ export class LessonController {
     return this.deps.clueMs ?? this.cfg.clueStepMs;
   }
 
-  /** The position the kid has to solve right now, or null (not their turn, busy, an offer up…). */
+  /** The position the player has to solve right now, or null (not their turn, busy, an offer up…). */
   private clueKey(): string | null {
     const s = this.state;
-    if (!this.stage || s.busy || s.offer || this.game.turn() !== this.kid) return null;
+    if (!this.stage || s.busy || s.offer || this.game.turn() !== this.player) return null;
     return `${this.game.fen()}|${s.threat ? "threat" : "move"}`;
   }
 
@@ -729,7 +745,7 @@ export class LessonController {
 
   /**
    * Keeps the ladder in step with the state (called from every set()): resets it when
-   * the position changes, hides it while the kid can't move, and (re)arms the idle
+   * the position changes, hides it while the player can't move, and (re)arms the idle
    * timer, which never runs while the coach is talking. Patches state silently.
    */
   private refreshClue() {
@@ -748,9 +764,7 @@ export class LessonController {
     // The idle timer.
     let next: { ms: number; fire: () => void } | null = null;
     if (on && !L.asking && L.step < 2 && !this.speakingNow()) {
-      const p = this.state.phase;
-      const auto = p === "boss" || p === "free" ? this.cfg.bossAutoClue : true;
-      if (auto) next = { ms: L.step === 0 ? this.idleMs : this.stepMs, fire: () => void this.raiseClue((L.step + 1) as ClueStep) };
+      if (this.autoClue()) next = { ms: L.step === 0 ? this.idleMs : this.stepMs, fire: () => void this.raiseClue((L.step + 1) as ClueStep) };
       else if (L.step === 0 && !L.pulse)
         next = {
           ms: this.idleMs,
@@ -786,7 +800,7 @@ export class LessonController {
     return uci ? moveClue(uci) : null;
   }
 
-  /** Climb the ladder to `to` (if the kid is still at the same position). */
+  /** Climb the ladder to `to` (if the player is still at the same position). */
   private async raiseClue(to: ClueStep) {
     const L = this.ladder;
     if (L.asking || L.step >= to || this.clueKey() !== L.key) return;
@@ -814,13 +828,25 @@ export class LessonController {
     void speak(clueLine(to === 1 ? 1 : 2));
   }
 
+  /** Do clues come by themselves here (the level's choice)? If not, the clue button pulses and waits. */
+  private autoClue(): boolean {
+    const p = this.state.phase;
+    const mode = this.cfg.autoClue;
+    return mode === "always" || (mode === "practice" && p !== "boss" && p !== "free");
+  }
+
   /** Guided/recall: an undo or a wrong Threat Check tap at the same position. */
   private wrongTry() {
     const L = this.ladder;
     if (this.clueKey() !== L.key) return;
     L.wrong += 1;
     const to = wrongStep(L.wrong, this.cfg.clueAfterWrong);
-    if (to > L.step) void this.raiseClue(to);
+    if (to <= L.step) return;
+    if (this.autoClue()) void this.raiseClue(to);
+    else if (L.step === 0 && !L.pulse) {
+      L.pulse = true;
+      this.set({});
+    }
   }
 
   /** The lightbulb: one step per tap. */

@@ -1,6 +1,6 @@
 // Content checks that need Stockfish or the shipped files (SPEC §10).
 //   1. Every plugin passes the structural validator.
-//   2. Engine line check: in every node's engineCheckedLines, each KID move is
+//   2. Engine line check: in every node's engineCheckedLines, each PLAYER move is
 //      within 45 cp of the best move at depth 14 (no lesson teaches a mistake).
 //   3. Every 'nudge' habit trap in those lines really is a sound move.
 //   4. Every line the coach can say has a recorded clip.
@@ -79,7 +79,7 @@ for (const p of plugins) {
   }
 }
 engine.dispose();
-console.log(`Engine-checked ${checked} kid moves at depth ${DEPTH}.`);
+console.log(`Engine-checked ${checked} player moves at depth ${DEPTH}.`);
 
 if (!process.argv.includes("--no-voice")) {
   const have = new Set(recorded as string[]);

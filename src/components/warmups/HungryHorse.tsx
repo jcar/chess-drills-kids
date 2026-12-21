@@ -1,7 +1,7 @@
 // Hungry Horse: jump the knight onto every snack in as few jumps as possible.
-// Levels get harder (more snacks, longer paths); a short path moves the kid up,
-// and each kid's level is remembered.
-// If the kid wanders (two jumps over the best), an arrow shows a good next jump.
+// Levels get harder (more snacks, longer paths); a short path moves the player up,
+// and each player's level is remembered.
+// If the player wanders (two jumps over the best), an arrow shows a good next jump.
 
 import type { Square } from "chess.js";
 import { Carrot, ChessKnight } from "lucide-react";
@@ -15,7 +15,7 @@ import { addXp, useActiveProfile } from "../../store/useProfileStore.ts";
 import { useLocalStore } from "../../store/localStore.ts";
 import { horseFen, horseStars, knightJumps, makeHorseLayout, nextJumpToward, type HorseLayout } from "../../warmups/hungryHorse.ts";
 import { WARMUP_MS, warmupStars } from "../../warmups/schedule.ts";
-import { kidWarmups, updateKidWarmups, warmupStore } from "../../warmups/store.ts";
+import { playerWarmups, updatePlayerWarmups, warmupStore } from "../../warmups/store.ts";
 import { ChessgroundBoard } from "../board/ChessgroundBoard.tsx";
 import type { WarmupGameProps } from "./PuzzleHunt.tsx";
 import { useClock } from "./useClock.ts";
@@ -26,7 +26,7 @@ let yumIndex = 0;
 
 export function HungryHorse({ lead, onDone, onExit }: WarmupGameProps) {
   const profile = useActiveProfile();
-  const startLevel = kidWarmups(useLocalStore(warmupStore), profile.id).horseLevel;
+  const startLevel = playerWarmups(useLocalStore(warmupStore), profile.id).horseLevel;
   const [rng] = useState(() => rngFromUrl() ?? Math.random);
   const [layout, setLayout] = useState<HorseLayout>(() => makeHorseLayout(startLevel, rng));
   const [knight, setKnight] = useState<Square>(layout.knight);
@@ -81,7 +81,7 @@ export function HungryHorse({ lead, onDone, onExit }: WarmupGameProps) {
     addXp(stars === 3 ? 3 : 2);
     // Up a level for a short path (≤ two extra jumps); otherwise a new layout at the same level.
     const nextLevel = stars >= 2 ? layout.level + 1 : layout.level;
-    updateKidWarmups(profile.id, (k) => ({ ...k, horseLevel: Math.max(k.horseLevel, nextLevel) }));
+    updatePlayerWarmups(profile.id, (k) => ({ ...k, horseLevel: Math.max(k.horseLevel, nextLevel) }));
     await speak(stars === 3 ? WARMUP.horse.perfect : WARMUP.horse.done);
     await pause(300);
     if (!alive.current) return;

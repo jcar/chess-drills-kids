@@ -1,4 +1,4 @@
-// Warm-up smoke tests: start "Play today" from home the way a kid would and play
+// Warm-up smoke tests: start "Play today" from home the way a player would and play
 // a Free-Piece Hunt and a Hungry Horse round with board taps; then run a short
 // session through to the lesson and the "Great practice today!" screen.
 
@@ -46,7 +46,8 @@ test("Free-Piece Hunt: find and take two free pieces", async ({ page }) => {
 
 test("Hungry Horse: eat every snack on a level", async ({ page }) => {
   const errors = watchErrors(page);
-  // Second session of a Starter kid → Hungry Horse; start at level 3 (two snacks).
+  // Second session of a Starter player → Hungry Horse; start at level 3 (two snacks).
+  // Saved the old way (`kids`) on purpose: this is what devices hold today, so the test also covers the upgrade.
   await page.addInitScript(() => localStorage.setItem("oq:warmups", JSON.stringify({ kids: { p1: { sessions: 1, horseLevel: 2, free: 0, mate: 0 } } })));
   await page.goto("/?seed=5");
   await page.getByRole("button", { name: "Play today" }).click();
@@ -67,7 +68,7 @@ test("Hungry Horse: eat every snack on a level", async ({ page }) => {
     await expect(warmup).toHaveAttribute("data-knight", to);
   }
   await expect(warmup).toHaveAttribute("data-score", "1", { timeout: 15_000 });
-  // A short path moves the kid up a level.
+  // A short path moves the player up a level.
   await expect(warmup).toHaveAttribute("data-level", "3", { timeout: 15_000 });
   expect(best).toBeGreaterThan(0);
   await page.screenshot({ path: `test-results/hungry-horse-${test.info().project.name}.png` });
@@ -81,7 +82,7 @@ test("Play today: warm-up time runs out → pick a world → lesson → great pr
   const warmup = page.getByTestId("warmup");
   await expect(warmup).toHaveAttribute("data-finished", "1", { timeout: 15_000 });
   await page.getByRole("button", { name: "next" }).click();
-  // A new kid has nothing to review yet, so the session goes straight to the world pick.
+  // A new player has nothing to review yet, so the session goes straight to the world pick.
   await expect(page.getByTestId("session")).toHaveAttribute("data-step", "pick-world");
   await page.screenshot({ path: `test-results/pick-world-${test.info().project.name}.png` });
   await page.getByRole("button", { name: "London Fortress" }).click();

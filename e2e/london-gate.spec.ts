@@ -1,5 +1,5 @@
-// Plays London 1.1 start to finish the way a kid would: taps on the board,
-// against the real engine and the seeded bot. The "kid" follows the London
+// Plays London 1.1 start to finish the way a player would: taps on the board,
+// against the real engine and the seeded bot. The "player" follows the London
 // plan, answers Threat Checks, and falls back to any legal move if a plan move
 // is impossible or gets undone.
 

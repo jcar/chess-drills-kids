@@ -1,5 +1,5 @@
 // The daily session's order (SPEC §12, round 2): warm-up → Shield Check (only if
-// something is due) → the kid picks a world → its next lesson → "Great practice
+// something is due) → the player picks a world → its next lesson → "Great practice
 // today!". About ten minutes. Pure, so it is unit-tested.
 
 import type { OpeningNode, OpeningPlugin } from "../../plugins/types.ts";

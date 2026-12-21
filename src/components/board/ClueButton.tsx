@@ -9,7 +9,7 @@ import { ClueSlot } from "./clueSlot.ts";
 
 export interface ClueButtonProps {
   step: ClueStep;
-  /** The kid may ask now (their turn, nothing else going on). */
+  /** The player may ask now (their turn, nothing else going on). */
   ready: boolean;
   pulse?: boolean;
   onTap: () => void;

@@ -1,4 +1,4 @@
-// Everything a parent sets or checks for one kid.
+// Everything set or checked for one player in the settings area.
 
 import { Crown, Star, Timer, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -26,7 +26,7 @@ import { Section, Toggle, type ConfirmRequest } from "./ui.tsx";
 
 const CROWN_COLOR: Record<CrownKind, string> = { none: "text-slate-700", bronze: "text-orange-400", silver: "text-slate-200", gold: "text-amber-300" };
 
-export function KidPanel({
+export function PlayerPanel({
   profile,
   canRemove,
   ask,
@@ -44,7 +44,7 @@ export function KidPanel({
 
   return (
     <div className="flex flex-col gap-5">
-      <Section title="Name and crest" testId="kid-identity">
+      <Section title="Name and crest" testId="player-identity">
         <form
           className="flex flex-wrap items-center gap-3"
           onSubmit={(e) => {
@@ -85,8 +85,8 @@ export function KidPanel({
         </div>
       </Section>
 
-      <Section title="Level" testId="kid-level">
-        <div className="grid gap-3 md:grid-cols-2" role="radiogroup" aria-label="Level">
+      <Section title="Level" testId="player-level">
+        <div className="grid gap-3 md:grid-cols-3" role="radiogroup" aria-label="Level">
           {LEVEL_ORDER.map((lv) => {
             const on = profile.level === lv;
             return (
@@ -95,6 +95,7 @@ export function KidPanel({
                 role="radio"
                 aria-checked={on}
                 onClick={() => setLevel(profile.id, lv)}
+                data-testid={`level-${lv}`}
                 className={`min-h-[60px] rounded-2xl px-4 py-3 text-left ${on ? "bg-emerald-700/60 ring-4 ring-emerald-400" : "bg-slate-800/70"}`}
               >
                 <span className="flex items-center gap-2 text-lg font-black">
@@ -107,8 +108,8 @@ export function KidPanel({
           })}
         </div>
         <p className="mt-3 text-sm text-slate-400">
-          {profile.name} is on <b className="text-slate-200">{LEVELS[profile.level].label}</b> now. The app moves a kid up after three strong boss games and back down after three rough ones,
-          so this can change on its own.
+          {profile.name} is on <b className="text-slate-200">{LEVELS[profile.level].label}</b> now. Starter and Club are for young players who don't read yet: the app moves a player up
+          to Club after three strong boss games and back to Starter after three rough ones, so that can change on its own. Advanced is for players who read, and only changes here.
           {profile.recentBoss.length > 0 && ` Recent boss stars: ${profile.recentBoss.join(", ")}.`}
         </p>
       </Section>
@@ -136,7 +137,7 @@ export function KidPanel({
         </div>
       </Section>
 
-      <Section title="Belt and skills" testId="kid-belt">
+      <Section title="Belt and skills" testId="player-belt">
         <div className="flex flex-wrap items-center gap-4">
           <BeltKnot belt={profile.belt} size={64} />
           <div className="text-lg">
@@ -174,7 +175,7 @@ export function KidPanel({
         </p>
       </Section>
 
-      <Section title="Progress" testId="kid-progress">
+      <Section title="Progress" testId="player-progress">
         <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat label="XP" value={profile.xp} />
           <Stat label="Days played" value={profile.days.length} />

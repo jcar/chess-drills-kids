@@ -20,7 +20,9 @@ import {
   setUnlockAll,
   switchProfile,
   newProfile,
+  migrateProfiles,
 } from "../useProfileStore.ts";
+import { migrateWarmups } from "../../warmups/store.ts";
 
 const state = () => profilesStore.getSnapshot();
 const byId = (id: string) => state().profiles.find((p) => p.id === id)!;
@@ -34,8 +36,8 @@ describe("profiles", () => {
   });
 
   it("adds profiles with unique ids and an unused crest, without switching", () => {
-    const a = addProfile("Test Kid A", "starter");
-    const b = addProfile("Test Kid B", "club");
+    const a = addProfile("Test Player A", "starter");
+    const b = addProfile("Test Player B", "club");
     expect(a).not.toBe(b);
     expect(state().profiles).toHaveLength(3);
     expect(byId(a).crest).not.toBe(byId("p1").crest);
@@ -46,7 +48,7 @@ describe("profiles", () => {
   });
 
   it("cleans names and falls back for blank ones", () => {
-    expect(cleanName("  Test   Kid  ")).toBe("Test Kid");
+    expect(cleanName("  Test   Player  ")).toBe("Test Player");
     expect(cleanName("   ")).toBeNull();
     expect(cleanName("x".repeat(50))).toHaveLength(MAX_NAME_LENGTH);
     const id = addProfile("   ", "starter");
@@ -54,7 +56,7 @@ describe("profiles", () => {
   });
 
   it("switches instantly and ignores unknown ids", () => {
-    const a = addProfile("Test Kid A", "starter");
+    const a = addProfile("Test Player A", "starter");
     switchProfile(a);
     expect(state().activeId).toBe(a);
     switchProfile("nope");
@@ -62,10 +64,10 @@ describe("profiles", () => {
   });
 
   it("renames, refusing blank names", () => {
-    expect(renameProfile("p1", " Test Kid A ")).toBe(true);
-    expect(byId("p1").name).toBe("Test Kid A");
+    expect(renameProfile("p1", " Test Player A ")).toBe(true);
+    expect(byId("p1").name).toBe("Test Player A");
     expect(renameProfile("p1", "  ")).toBe(false);
-    expect(byId("p1").name).toBe("Test Kid A");
+    expect(byId("p1").name).toBe("Test Player A");
   });
 
   it("sets crest, unlock-all and level (a parent's level clears boss history)", () => {
@@ -77,7 +79,7 @@ describe("profiles", () => {
   });
 
   it("removes a profile, moving the active one, but never the last", () => {
-    const a = addProfile("Test Kid A", "starter");
+    const a = addProfile("Test Player A", "starter");
     switchProfile(a);
     removeProfile(a);
     expect(state().profiles.map((p) => p.id)).toEqual(["p1"]);
@@ -88,8 +90,8 @@ describe("profiles", () => {
 
   it("deletes one missed position or clears them all", () => {
     const fen = after("d4 d5");
-    recordMissed({ fen, kidColor: "w", kind: "blunder", playedSan: "Bg5", bestSan: "Bf4", nodeId: "x" });
-    recordMissed({ fen, kidColor: "w", kind: "threat", playedSan: "e3", bestSan: "Bf4", nodeId: "x" });
+    recordMissed({ fen, playerColor: "w", kind: "blunder", playedSan: "Bg5", bestSan: "Bf4", nodeId: "x" });
+    recordMissed({ fen, playerColor: "w", kind: "threat", playedSan: "e3", bestSan: "Bf4", nodeId: "x" });
     const [first] = byId("p1").missed;
     deleteMissed("p1", first.id);
     expect(byId("p1").missed.map((m) => m.playedSan)).toEqual(["e3"]);
@@ -98,16 +100,16 @@ describe("profiles", () => {
   });
 
   it("replaces everything on restore", () => {
-    replaceAllProfiles({ v: 3, activeId: "k2", profiles: [newProfile("k1", "Test Kid A"), newProfile("k2", "Test Kid B")] });
+    replaceAllProfiles({ v: 4, activeId: "k2", profiles: [newProfile("k1", "Test Player A"), newProfile("k2", "Test Player B")] });
     expect(state().activeId).toBe("k2");
-    expect(state().profiles.map((p) => p.name)).toEqual(["Test Kid A", "Test Kid B"]);
+    expect(state().profiles.map((p) => p.name)).toEqual(["Test Player A", "Test Player B"]);
   });
 });
 
 describe("profiles: stats and belts", () => {
   it("earns yellow from real play and queues the ceremony once", async () => {
     const { recordStat, recordNodeResult, clearBeltPending, activeProfile, replaceAllProfiles, newProfile } = await import("../useProfileStore.ts");
-    replaceAllProfiles({ v: 3, activeId: "k1", profiles: [newProfile("k1", "Test Kid A")] });
+    replaceAllProfiles({ v: 4, activeId: "k1", profiles: [newProfile("k1", "Test Player A")] });
     recordStat("threats", 3);
     recordStat("free", 2);
     expect(activeProfile().belt).toBe("white");
@@ -123,12 +125,58 @@ describe("profiles: stats and belts", () => {
 
   it("counts a comeback once per missed position", async () => {
     const { recordMissed, recordComeback, activeProfile, replaceAllProfiles, newProfile } = await import("../useProfileStore.ts");
-    replaceAllProfiles({ v: 3, activeId: "k1", profiles: [newProfile("k1", "Test Kid A")] });
-    recordMissed({ fen: "8/8/8/8/8/8/8/K1k5 w - - 0 1", kidColor: "w", kind: "blunder", playedSan: "Kb1", bestSan: null, nodeId: "n" });
+    replaceAllProfiles({ v: 4, activeId: "k1", profiles: [newProfile("k1", "Test Player A")] });
+    recordMissed({ fen: "8/8/8/8/8/8/8/K1k5 w - - 0 1", playerColor: "w", kind: "blunder", playedSan: "Kb1", bestSan: null, nodeId: "n" });
     const id = activeProfile().missed[0].id;
     recordComeback(id);
     recordComeback(id);
     expect(activeProfile().stats.comebacks).toBe(1);
     expect(activeProfile().missed[0].beatenAt).toBeTruthy();
+  });
+});
+
+describe("saved data from before the kid → player rename", () => {
+  const FEN = after("d4 d5 Bf4");
+  const v3 = () => ({
+    v: 3,
+    activeId: "k2",
+    profiles: [
+      {
+        ...newProfile("k1", "Test Player A", "club", "cat"),
+        xp: 340,
+        days: ["2026-12-01", "2026-12-02"],
+        nodes: { "some-world.lesson-1": { completed: true, bestStars: 3, crown: "gold", plays: 4 } },
+        missed: [{ id: "m1", fen: FEN, kidColor: "b", kind: "missed-gift", playedSan: "e3", bestSan: "Bxc7", nodeId: "n", at: "2026-12-02T10:00:00.000Z" }],
+        cards: { c1: { id: "c1", source: "drill", fen: FEN, kidColor: "b", nodeId: "n", fsrs: { due: "2026-12-03T00:00:00.000Z", reps: 3 } } },
+        stats: { threats: 2, free: 2, mates: 1, cleanBoss: 0, soloBoss: 0, realBoard: 1, comebacks: 0, playDays: 2, clues: 5 },
+      },
+      newProfile("k2", "Test Player B"),
+    ],
+  });
+
+  it("keeps everything and renames the side field", () => {
+    const out = migrateProfiles(JSON.parse(JSON.stringify(v3())))!;
+    expect(out.v).toBe(4);
+    expect(out.activeId).toBe("k2");
+    const a = out.profiles[0];
+    expect(a.missed[0]).toEqual({ id: "m1", fen: FEN, playerColor: "b", kind: "missed-gift", playedSan: "e3", bestSan: "Bxc7", nodeId: "n", at: "2026-12-02T10:00:00.000Z" });
+    expect(a.cards.c1).toEqual({ id: "c1", source: "drill", fen: FEN, playerColor: "b", nodeId: "n", fsrs: { due: "2026-12-03T00:00:00.000Z", reps: 3 } });
+    // Everything else is untouched.
+    const { missed: _m, cards: _c, ...restIn } = v3().profiles[0];
+    const { missed: _m2, cards: _c2, ...restOut } = a;
+    expect(restOut).toEqual(restIn);
+    expect(out.profiles[1]).toEqual(v3().profiles[1]);
+  });
+
+  it("is safe to run again on data already upgraded", () => {
+    const once = migrateProfiles(JSON.parse(JSON.stringify(v3())))!;
+    expect(migrateProfiles(JSON.parse(JSON.stringify(once)))).toEqual(once);
+  });
+
+  it("warm-up progress moves from `kids` to `players`", () => {
+    const old = { kids: { k1: { sessions: 6, horseLevel: 3, free: 12, mate: 4 } } };
+    expect(migrateWarmups(old)).toEqual({ players: old.kids });
+    expect(migrateWarmups({ players: old.kids })).toEqual({ players: old.kids });
+    expect(migrateWarmups(null)).toBeNull();
   });
 });

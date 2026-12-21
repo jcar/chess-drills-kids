@@ -1,5 +1,5 @@
-// The grown-ups' area (behind ParentGate). Parents can read, so this screen uses
-// plain text and no voice. Layout inspired by Chess Quest's grown-up corner
+// The settings area (behind ParentGate), for a parent or a player who manages
+// their own profile. Whoever is here can read, so this screen uses plain text and no voice. Layout inspired by Chess Quest's grown-up corner
 // (../chess-club/src/app/parent/Parent.tsx): players, settings, printables, backup.
 
 import { ArrowLeft, Download, Printer, Upload, UserPlus } from "lucide-react";
@@ -8,7 +8,7 @@ import { settingsStore, useLocalStore } from "../../store/localStore.ts";
 import { backupFilename, downloadJson, makeBackup, parseBackupText } from "../../store/backup.ts";
 import { addProfile, MAX_NAME_LENGTH, replaceAllProfiles, useProfiles } from "../../store/useProfileStore.ts";
 import { CrestBadge } from "../profile/CrestBadge.tsx";
-import { KidPanel } from "./KidPanel.tsx";
+import { PlayerPanel } from "./PlayerPanel.tsx";
 import { ConfirmDialog, Section, Toggle, type ConfirmRequest } from "./ui.tsx";
 
 export function ParentArea({ onExit, onPrint, onTournamentWarmup }: { onExit: () => void; onPrint: () => void; onTournamentWarmup?: () => void }) {
@@ -27,7 +27,7 @@ export function ParentArea({ onExit, onPrint, onTournamentWarmup }: { onExit: ()
         <button className="btn flex items-center gap-2 bg-slate-700 px-5 text-lg" onClick={onExit} data-testid="parent-exit">
           <ArrowLeft size={22} /> Back to the map
         </button>
-        <h1 className="flex-1 text-right text-2xl font-black">Grown-ups</h1>
+        <h1 className="flex-1 text-right text-2xl font-black">Settings</h1>
       </header>
 
       <div className="mx-auto flex max-w-5xl flex-col gap-5 p-5">
@@ -42,7 +42,7 @@ export function ParentArea({ onExit, onPrint, onTournamentWarmup }: { onExit: ()
                   aria-selected={on}
                   onClick={() => setSelectedId(p.id)}
                   className={`flex min-h-[64px] items-center gap-3 rounded-2xl px-4 py-2 ${on ? "bg-white/15 ring-4 ring-amber-300" : "bg-slate-800/70"}`}
-                  data-testid="parent-kid-tab"
+                  data-testid="parent-player-tab"
                 >
                   <CrestBadge crest={p.crest} size={44} />
                   <span className="text-lg font-bold">{p.name}</span>
@@ -75,10 +75,10 @@ export function ParentArea({ onExit, onPrint, onTournamentWarmup }: { onExit: ()
               <UserPlus size={22} /> Add player
             </button>
           </form>
-          <p className="mt-2 text-sm text-slate-400">Names stay on this iPad only. Kids switch players by tapping their crest on the home screen.</p>
+          <p className="mt-2 text-sm text-slate-400">Names stay on this iPad only. Switch players by tapping a crest on the home screen.</p>
         </Section>
 
-        <KidPanel key={selected.id} profile={selected} canRemove={state.profiles.length > 1} ask={setConfirm} onTournamentWarmup={onTournamentWarmup} />
+        <PlayerPanel key={selected.id} profile={selected} canRemove={state.profiles.length > 1} ask={setConfirm} onTournamentWarmup={onTournamentWarmup} />
 
         <Section title="Sound">
           <div className="grid gap-3 md:grid-cols-2">

@@ -1,4 +1,4 @@
-// A world's "recipe": the kid's moves in order to reach the dream setup, for the
+// A world's "recipe": the player's moves in order to reach the dream setup, for the
 // printable picture card. Uses the plugin's `recipe` move list (from the standard
 // start), or else the first node's lead-in + blueprint moves.
 
@@ -7,7 +7,7 @@ import { sanList, START_FEN } from "../../chess/position.ts";
 import type { OpeningPlugin, PlayerColor } from "../../plugins/types.ts";
 
 export interface RecipeStep {
-  /** 1-based, the kid's own move count. */
+  /** 1-based, the player's own move count. */
   n: number;
   san: string;
   piece: PieceSymbol;

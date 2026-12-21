@@ -9,6 +9,7 @@ import { replayLast, useSpeaking } from "../../audio/VoiceCoach.ts";
 import { sfx } from "../../audio/SoundEngine.ts";
 import type { Clock } from "./useClock.ts";
 import { ClueSlot } from "../board/clueSlot.ts";
+import { CoachCaption } from "../CoachCaption.tsx";
 
 const ACCENTS = {
   emerald: { bg: "bg-emerald-500", text: "text-emerald-300", bar: "bg-emerald-400" },
@@ -86,6 +87,8 @@ export function WarmupShell(props: WarmupShellProps) {
             <span className="text-3xl font-black">{props.score}</span>
           </div>
         </div>
+
+        <CoachCaption />
 
         {props.clock && (
           <div className="flex items-center gap-3 px-1" aria-label="time left">

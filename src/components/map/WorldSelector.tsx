@@ -1,4 +1,4 @@
-// Home: one card per installed opening (all open from day 1, since the kids
+// Home: one card per installed opening (all open from day 1, since the players
 // play both colours every tournament), each with its winding lesson path.
 
 import { ArtImage } from "../ArtImage.tsx";
@@ -7,7 +7,7 @@ import { PLUGINS } from "../../plugins/registry.ts";
 import type { OpeningPlugin } from "../../plugins/types.ts";
 import { speak } from "../../audio/VoiceCoach.ts";
 import { ProfileBar } from "../profile/ProfileBar.tsx";
-import { clearBeltPending, isNodeUnlocked, useActiveProfile, type Crown as CrownKind } from "../../store/useProfileStore.ts";
+import { clearBeltPending, isNodeUnlocked, useActiveProfile, useLevelConfig, type Crown as CrownKind } from "../../store/useProfileStore.ts";
 import { useState } from "react";
 import { nextBeltProgress } from "../../game/belts.ts";
 import { BOSS_NODE_IDS } from "../../plugins/registry.ts";
@@ -36,6 +36,7 @@ const SIDE_LABEL: Record<OpeningPlugin["repertoireSlot"], string> = {
 
 export function WorldSelector({ onOpen }: { onOpen: (nodeId: string) => void }) {
   const profile = useActiveProfile();
+  const notation = useLevelConfig().notation;
   const [beltOpen, setBeltOpen] = useState(false);
   if (beltOpen) return <BeltScreen onExit={() => setBeltOpen(false)} />;
   const next = nextBeltProgress(profile, BOSS_NODE_IDS);
@@ -86,6 +87,11 @@ export function WorldSelector({ onOpen }: { onOpen: (nodeId: string) => void }) 
                 />
                 <div>
                   <div className="text-2xl font-black">{plugin.title}</div>
+                  {notation && plugin.bookName && (
+                    <div className="text-base font-semibold text-slate-300" data-testid="world-book-name">
+                      {plugin.bookName}
+                    </div>
+                  )}
                   <div className="mt-1 inline-flex items-center gap-2 rounded-full bg-black/30 px-3 py-1 text-base font-bold">
                     <span className={`h-4 w-4 rounded-full ${plugin.playerColor === "w" ? "bg-white" : "bg-slate-950 ring-2 ring-white/60"}`} />
                     {SIDE_LABEL[plugin.repertoireSlot]}

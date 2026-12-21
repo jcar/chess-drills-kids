@@ -1,5 +1,5 @@
-// Plays Italian 3.1 (as White) start to finish the way a kid would: taps on the board,
-// against the real engine and the seeded bot. The "kid" follows the Italian plan,
+// Plays Italian 3.1 (as White) start to finish the way a player would: taps on the board,
+// against the real engine and the seeded bot. The "player" follows the Italian plan,
 // answers Threat Checks, and falls back to any legal move if a plan move is
 // impossible or gets undone.
 

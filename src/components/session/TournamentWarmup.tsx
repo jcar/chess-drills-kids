@@ -1,6 +1,6 @@
 // Tournament Warm-up (SPEC §7.5): a 3-minute mixed run the parent starts before a
 // tournament game. Free-Piece Hunts alternate with review drills from every world
-// (both colours), so the kid is warm at spotting free pieces AND at their plans.
+// (both colours), so the player is warm at spotting free pieces AND at their plans.
 // Drills here don't touch the Shield Check schedule.
 
 import { Trophy, Zap } from "lucide-react";
@@ -14,7 +14,7 @@ import { addXp, useActiveProfile } from "../../store/useProfileStore.ts";
 import { useLocalStore } from "../../store/localStore.ts";
 import { FREE_PIECE, puzzlePosition, type Puzzle } from "../../warmups/puzzles.ts";
 import { TOURNAMENT_MS } from "../../warmups/schedule.ts";
-import { kidWarmups, updateKidWarmups, warmupStore } from "../../warmups/store.ts";
+import { playerWarmups, updatePlayerWarmups, warmupStore } from "../../warmups/store.ts";
 import { PuzzleBoard } from "../warmups/PuzzleBoard.tsx";
 import { useClock } from "../warmups/useClock.ts";
 import { WarmupShell } from "../warmups/WarmupShell.tsx";
@@ -24,7 +24,7 @@ type Item = { kind: "puzzle"; puzzle: Puzzle } | { kind: "drill"; drill: DrillPo
 
 export function TournamentWarmup({ onExit }: { onExit: () => void }) {
   const profile = useActiveProfile();
-  const startFree = kidWarmups(useLocalStore(warmupStore), profile.id).free;
+  const startFree = playerWarmups(useLocalStore(warmupStore), profile.id).free;
   const [items] = useState<Item[]>(() => {
     const puzzles = [...FREE_PIECE.slice(startFree % FREE_PIECE.length), ...FREE_PIECE.slice(0, startFree % FREE_PIECE.length)].map((puzzle): Item => ({ kind: "puzzle", puzzle }));
     const drills = shuffled(drillPool(PLUGINS, (id) => !!profile.nodes[id]?.completed)).map((drill): Item => ({ kind: "drill", drill }));
@@ -49,12 +49,12 @@ export function TournamentWarmup({ onExit }: { onExit: () => void }) {
       setScore((s) => s + 1);
       addXp(2);
     }
-    if (item.kind === "puzzle") updateKidWarmups(profile.id, (k) => ({ ...k, free: k.free + 1 }));
+    if (item.kind === "puzzle") updatePlayerWarmups(profile.id, (k) => ({ ...k, free: k.free + 1 }));
     setIndex((i) => i + 1);
   };
 
   const attrs: Record<string, string | number> =
-    item.kind === "puzzle" ? { game: "tournament", item: "puzzle", answer: puzzlePosition(item.puzzle).answerUci, orientation: item.puzzle.toMove } : { game: "tournament", item: "drill", orientation: item.drill.kidColor };
+    item.kind === "puzzle" ? { game: "tournament", item: "puzzle", answer: puzzlePosition(item.puzzle).answerUci, orientation: item.puzzle.toMove } : { game: "tournament", item: "drill", orientation: item.drill.playerColor };
   return (
     <WarmupShell
       title="Tournament Warm-up"
@@ -73,7 +73,7 @@ export function TournamentWarmup({ onExit }: { onExit: () => void }) {
       {item.kind === "puzzle" ? (
         <PuzzleBoard key={`p${index}`} puzzle={item.puzzle} prompt={index === 0 ? undefined : WARMUP.free.prompt} locked={clock.over} onSolved={() => next(true)} />
       ) : (
-        <DrillBoard key={`d${index}`} fen={item.drill.fen} kidColor={item.drill.kidColor} node={findNode(item.drill.nodeId)?.node} locked={clock.over} onBusy={setBusy} onDone={next} />
+        <DrillBoard key={`d${index}`} fen={item.drill.fen} playerColor={item.drill.playerColor} node={findNode(item.drill.nodeId)?.node} locked={clock.over} onBusy={setBusy} onDone={next} />
       )}
     </WarmupShell>
   );

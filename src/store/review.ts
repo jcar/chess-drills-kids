@@ -1,9 +1,9 @@
 // Shield Check scheduling (SPEC §7.4) with ts-fsrs. Cards come from
 //   (a) every completed node's `reviewDrills` (plan positions), and
-//   (b) the kid's Missed Positions (recorded by the coach during play).
-// Up to DAILY_LIMIT cards per kid per day. A sound move (coach verdict "great" or
+//   (b) the player's Missed Positions (recorded by the coach during play).
+// Up to DAILY_LIMIT cards per player per day. A sound move (coach verdict "great" or
 // "gift") rates Good, anything else Again. Scheduling is in whole days: no
-// minute-long learning steps, because a kid plays once a day at most.
+// minute-long learning steps, because a player plays once a day at most.
 // Cards live in Profile.cards with the FSRS state stored as plain JSON (ISO dates).
 
 import { createEmptyCard, fsrs, Rating, type Card } from "ts-fsrs";
@@ -39,7 +39,7 @@ export function fromStored(raw: Record<string, unknown> | undefined, now: Date):
 export const drillCardId = (nodeId: string, i: number) => `drill:${nodeId}:${i}`;
 export const missedCardId = (missedId: string) => `missed:${missedId}`;
 
-/** Every drill position of a plugin's node as { id, fen }, skipping any that don't end with the kid to move. */
+/** Every drill position of a plugin's node as { id, fen }, skipping any that don't end with the player to move. */
 export function nodeDrills(plugin: OpeningPlugin, nodeId: string): { id: string; fen: string }[] {
   const node = plugin.nodes.find((n) => n.id === nodeId);
   if (!node?.reviewDrills) return [];
@@ -67,15 +67,15 @@ export function syncCards(profile: Profile, plugins: OpeningPlugin[], now: Date)
     for (const node of plugin.nodes) {
       if (!profile.nodes[node.id]?.completed) continue;
       for (const d of nodeDrills(plugin, node.id)) {
-        cards[d.id] = profile.cards[d.id] ?? { id: d.id, source: "drill", fen: d.fen, kidColor: plugin.playerColor, nodeId: node.id, fsrs: fresh };
+        cards[d.id] = profile.cards[d.id] ?? { id: d.id, source: "drill", fen: d.fen, playerColor: plugin.playerColor, nodeId: node.id, fsrs: fresh };
       }
     }
   }
   for (const m of profile.missed) {
     const id = missedCardId(m.id);
-    cards[id] = profile.cards[id] ?? { id, source: "missed", fen: m.fen, kidColor: m.kidColor, nodeId: m.nodeId, fsrs: fresh };
+    cards[id] = profile.cards[id] ?? { id, source: "missed", fen: m.fen, playerColor: m.playerColor, nodeId: m.nodeId, fsrs: fresh };
   }
-  // Keep drill cards of nodes that are no longer listed (a plugin update): their history is the kid's.
+  // Keep drill cards of nodes that are no longer listed (a plugin update): their history is the player's.
   for (const [id, c] of Object.entries(profile.cards)) if (!cards[id] && c.source === "drill") cards[id] = c;
   return cards;
 }
@@ -90,7 +90,7 @@ export function reviewedToday(cards: Record<string, ReviewCard>, now: Date): num
 
 /**
  * Today's Shield Check: cards due by the end of today, most overdue first (missed
- * positions win ties), capped so a kid never sees more than `limit` in a day.
+ * positions win ties), capped so a player never sees more than `limit` in a day.
  */
 export function dueToday(cards: Record<string, ReviewCard>, now: Date, limit = DAILY_LIMIT): ReviewCard[] {
   const room = limit - reviewedToday(cards, now);

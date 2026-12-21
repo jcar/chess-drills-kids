@@ -1,6 +1,6 @@
 // Caro-Kann predicates: pure chess.js geometry, no engine, no mutation of the
 // positions passed in. Every node builds its isThemeMove / detectHabitTrap /
-// praise / evaluateStructure / hints from the pieces below. The kid plays Black.
+// praise / evaluateStructure / hints from the pieces below. The player plays Black.
 
 import { Chess, type Move, type Square } from "chess.js";
 import type { DrawableShape, HabitTrapMatch, MilestoneCheckResult, OpeningNode, VoiceLine } from "../../types.ts";

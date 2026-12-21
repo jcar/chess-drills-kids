@@ -1,4 +1,4 @@
-// A goal on the belt screen: its picture inside a ring that fills as the kid
+// A goal on the belt screen: its picture inside a ring that fills as the player
 // gets closer. Tap to hear what it asks.
 import { Check } from "lucide-react";
 import type { GoalProgress } from "../../game/belts.ts";

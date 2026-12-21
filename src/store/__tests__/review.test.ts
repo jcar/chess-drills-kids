@@ -11,11 +11,11 @@ const plugin: OpeningPlugin = { ...london, nodes: [{ ...node, reviewDrills: ["d4
 const NOW = new Date(2026, 11, 13, 17, 0, 0);
 const day = (n: number, h = 9) => new Date(2026, 11, 13 + n, h, 0, 0);
 
-const missed = (id: string, fen = after("e4 e5")): MissedPosition => ({ id, fen, kidColor: "w", kind: "missed-gift", playedSan: "a3", bestSan: "Nf3", nodeId: node.id, at: NOW.toISOString() });
+const missed = (id: string, fen = after("e4 e5")): MissedPosition => ({ id, fen, playerColor: "w", kind: "missed-gift", playedSan: "a3", bestSan: "Nf3", nodeId: node.id, at: NOW.toISOString() });
 const withDone = (p: Profile): Profile => ({ ...p, nodes: { [node.id]: { completed: true, bestStars: 2, crown: "silver", plays: 1 } } });
 
 describe("review cards", () => {
-  it("drills are only positions with the kid to move", () => {
+  it("drills are only positions with the player to move", () => {
     const d = nodeDrills(plugin, node.id);
     expect(d.map((x) => x.id)).toEqual([`drill:${node.id}:0`, `drill:${node.id}:1`]);
     expect(d[0].fen).toBe(after("d4 d5"));
@@ -27,7 +27,7 @@ describe("review cards", () => {
     const p = { ...withDone(fresh), missed: [missed("m1")] };
     const cards = syncCards(p, [plugin], NOW);
     expect(Object.keys(cards).sort()).toEqual([`drill:${node.id}:0`, `drill:${node.id}:1`, missedCardId("m1")].sort());
-    expect(cards[missedCardId("m1")]).toMatchObject({ source: "missed", kidColor: "w", nodeId: node.id });
+    expect(cards[missedCardId("m1")]).toMatchObject({ source: "missed", playerColor: "w", nodeId: node.id });
   });
 
   it("existing cards keep their schedule; removed missed positions drop their card", () => {
@@ -111,7 +111,7 @@ describe("comebacks (you used to miss this)", () => {
 
   it("puts the comeback first in today's Shield Check, inside the daily cap", async () => {
     const { withComeback } = await import("../review.ts");
-    const p = { ...withDone(newProfile("k1", "Test Kid A")), missed: [old("a", 9)] };
+    const p = { ...withDone(newProfile("k1", "Test Player A")), missed: [old("a", 9)] };
     const cards = syncCards(p, [plugin], NOW);
     const due = dueToday(cards, NOW);
     const { cards: list, comeback } = withComeback(due, cards, p.missed, NOW);

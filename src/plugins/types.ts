@@ -37,7 +37,7 @@ export interface MilestoneCheckResult {
 }
 
 /**
- * Bot styles (engine/KidBotAdapter.ts). "scholastic" plays like a real K–1 tournament
+ * Bot styles (engine/BotAdapter.ts). "scholastic" plays like a real K–1 tournament
  * opponent: early queen raids, Scholar's Mate tries, and pieces left hanging.
  */
 export type Persona = "club-starter" | "queen-rusher" | "pawn-grabber" | "scholastic" | "tournament-challenger";
@@ -62,44 +62,49 @@ export interface OpeningNode {
   id: string;
   order: number;
   title: string;
+  /**
+   * What chess books call this, e.g. "Advance Variation: 3.e5 Bf5". On-screen text
+   * only (never spoken), shown beside the title at levels with notation.
+   */
+  bookName?: string;
   shortLabel: string;
   kind: "concept" | "tactics" | "boss";
   /** Usually the standard start. */
   startingFen: string;
   /** Explorer data for this node's bot, if not the plugin's (e.g. a 1.d4 node in a 1.e4 world). */
   explorer?: string;
-  /** For Black nodes: White's first move, animated before the kid plays. */
+  /** For Black nodes: White's first move, animated before the player plays. */
   leadInOpponentMoveSan?: string;
   blueprintSteps: BlueprintStep[];
   /** Said after the blueprint finishes, e.g. the three goals. */
   blueprintOutro?: VoiceLine;
   guidedPrompt: VoiceLine;
   recallPrompt: VoiceLine;
-  /** How many kid moves each practice stage lasts. */
+  /** How many player moves each practice stage lasts. */
   stageMoves: { guided: number; recall: number };
   opponentBranchBiases?: BranchBias[];
   /** Does a sound move advance THIS node's plan? Absent = every sound move counts. */
   isThemeMove?: (before: Chess, after: Chess, moveSan: string) => boolean;
   /** Plan-breaking habits the engine barely notices (e.g. e3 before Bf4). */
   detectHabitTrap?: (before: Chess, after: Chess, moveSan: string) => HabitTrapMatch | null;
-  /** The Star 2 goal. Checked after every kid move of a boss game; reaching it once counts. */
+  /** The Star 2 goal. Checked after every player move of a boss game; reaching it once counts. */
   evaluateStructure: (chess: Chess, moveHistorySan: string[]) => MilestoneCheckResult;
   /**
    * Specific praise for a move that does this node's job ("Bishop out first!").
    * Return null for routine moves: they get a chime, not a voice line.
    */
   praise?: (before: Chess, after: Chess, moveSan: string) => VoiceLine | null;
-  /** Kid moves in a boss game (default 12). The boss also ends once the plan is built and the kid has made 8 moves. */
+  /** Player moves in a boss game (default 12). The boss also ends once the plan is built and the player has made 8 moves. */
   bossMoves?: number;
   /**
    * Review positions for the daily Shield Check: move lists from `startingFen` that end
-   * with the kid to move. The kid must find a sound plan move (engine + isThemeMove).
+   * with the player to move. The player must find a sound plan move (engine + isThemeMove).
    */
   reviewDrills?: string[];
   /** Gentle hint arrows in the Guided stage. */
   guidedHintShapes?: (chess: Chess) => DrawableShape[];
   bossPersonas: Persona[];
-  /** Move lists from the node start that `npm run validate` checks with Stockfish (kid moves must be sound). */
+  /** Move lists from the node start that `npm run validate` checks with Stockfish (player moves must be sound). */
   engineCheckedLines: string[];
   /** Extra lines this node's predicates can say (habit traps, etc.), so the voice build records them. */
   extraLines?: VoiceLine[];
@@ -121,6 +126,8 @@ export interface OpeningPlugin {
   id: string;
   order: number;
   title: string;
+  /** The opening's name in chess books, e.g. "London System". Shown beside the title at levels with notation. */
+  bookName?: string;
   subtitle: string;
   repertoireSlot: "white-main" | "black-vs-e4" | "black-vs-d4" | "bonus";
   playerColor: PlayerColor;

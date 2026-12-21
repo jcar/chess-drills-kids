@@ -1,9 +1,9 @@
-// Kid-strength opponents (SPEC §5). Stockfish can't play below ~1320 Elo with
+// Opponents at a learner's strength (SPEC §5). Stockfish can't play below ~1320 Elo with
 // UCI_Elo, so it is never used. Instead:
 //   1. In the opening: sample real sub-1200 Lichess moves (explorer frequencies),
 //      sharpened or loosened per persona, plus the node's branch biases.
 //   2. After that: shallow Stockfish MultiPV, softmax over cp + persona bias.
-// Personas also like moves that attack a loose kid piece, which feeds the
+// Personas also like moves that attack a loose player piece, which feeds the
 // Threat Check.
 
 import { Chess, type Move } from "chess.js";
@@ -27,7 +27,7 @@ export interface PersonaConfig {
   bias: (move: Move, game: Chess, cp: number | null) => number;
   /**
    * Chance per move of leaving a piece hanging when such a move exists. Real K–1
-   * opponents do this all the time, and the kids need practice taking free pieces.
+   * opponents do this all the time, and the players need practice taking free pieces.
    */
   hangRate: number;
 }
@@ -82,7 +82,7 @@ export const PERSONAS: Record<Persona, PersonaConfig> = {
     hangRate: 0.12,
   },
   scholastic: {
-    label: "Tournament Kid",
+    label: "Scholastic Rival",
     depth: 2,
     multiPV: 12,
     tempCp: 120,
@@ -132,10 +132,14 @@ export interface ChooseArgs {
   explorer?: ExplorerTree | null;
   node?: OpeningNode;
   rng?: () => number;
-  /** From the kid's level: softmax temperature multiplier (higher = weaker). */
+  /** From the player's level: softmax temperature multiplier (higher = weaker). */
   tempScale?: number;
-  /** From the kid's level: added to the persona's hang rate. */
+  /** From the player's level: added to the persona's hang rate. */
   hangBonus?: number;
+  /** From the player's level: the hang rate is then multiplied by this. */
+  hangScale?: number;
+  /** From the player's level: added to the persona's search depth. */
+  depthBonus?: number;
 }
 
 /** Minimum games at a position before the explorer is trusted. */
@@ -162,15 +166,15 @@ export function branchBonuses(node: OpeningNode | undefined, fen: string): Recor
   return {};
 }
 
-export async function chooseBotMove({ fen, persona, engine, explorer, node, rng = Math.random, tempScale = 1, hangBonus = 0 }: ChooseArgs): Promise<BotChoice | null> {
+export async function chooseBotMove({ fen, persona, engine, explorer, node, rng = Math.random, tempScale = 1, hangBonus = 0, hangScale = 1, depthBonus = 0 }: ChooseArgs): Promise<BotChoice | null> {
   const game = new Chess(fen);
   if (game.isGameOver()) return null;
   const base = PERSONAS[persona];
-  const cfg = { ...base, tempCp: base.tempCp * tempScale };
+  const cfg = { ...base, tempCp: base.tempCp * tempScale, depth: base.depth + depthBonus };
   const legal = game.moves({ verbose: true });
   // 0) Sometimes leave a piece hanging, like a real young opponent. Prefer minor pieces
   // (the classic free knight or bishop), and never in the first two moves.
-  const hangRate = base.hangRate > 0 ? base.hangRate + hangBonus : 0;
+  const hangRate = base.hangRate > 0 ? (base.hangRate + hangBonus) * hangScale : 0;
   if (hangRate > 0 && game.moveNumber() > 2 && rng() < hangRate) {
     const hangs = legal.map((m) => ({ m, v: hangValue(game, m) })).filter((h) => h.v >= 3 && h.v <= 5);
     if (hangs.length) {

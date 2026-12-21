@@ -1,4 +1,4 @@
-// App-wide art (plugin badges live in each plugin's assets.ts): kid crests and the
+// App-wide art (plugin badges live in each plugin's assets.ts): player crests and the
 // coach mascot. Prompts are art direction only; manifest.ts adds the style primer.
 // All characters are original (SPEC §3.2: never the book's characters).
 import type { ArtSpec } from "../../src/plugins/types.ts";

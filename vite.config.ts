@@ -18,7 +18,7 @@ export default defineConfig({
       manifest: {
         name: "Opening Quest",
         short_name: "Openings",
-        description: "Chess openings for young tournament players.",
+        description: "Learn chess openings by playing them, with a coach that explains every move.",
         display: "standalone",
         orientation: "any",
         background_color: "#0f172a",

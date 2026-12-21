@@ -16,7 +16,7 @@ describe("recipe cards", () => {
   });
 
   for (const plugin of PLUGINS) {
-    it(`${plugin.id}: builds a recipe of the kid's moves`, () => {
+    it(`${plugin.id}: builds a recipe of the player's moves`, () => {
       const r = buildRecipe(plugin);
       expect(r.color).toBe(plugin.playerColor);
       expect(r.steps.length).toBeGreaterThan(2);

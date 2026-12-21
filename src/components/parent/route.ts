@@ -1,5 +1,5 @@
-// The grown-up screens are addressed by the URL hash (#parent, #print), so the
-// home screen's grown-ups button needs no props threaded through the map.
+// The settings screens are addressed by the URL hash (#parent, #print), so the
+// home screen's settings button needs no props threaded through the map.
 // Leaving them clears the hash; the parent gate is asked again next time.
 
 import { useSyncExternalStore } from "react";

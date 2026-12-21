@@ -18,8 +18,8 @@ src/plugins/openings/<id>/
 1. **Plan the lessons on a board first.** For each node, write the blueprint line, the
    branches the bot should reach, and 5–8 review positions. Positions are move lists
    (`after("d4 d5 Bf4")`), never hand-typed FENs.
-2. **Engine-check every kid move before you write it down.** Use `createNodeEngine()`
-   from `scripts/lib/nodeEngine.ts` in a scratch script (depth ≥ 14). Each kid move you
+2. **Engine-check every player move before you write it down.** Use `createNodeEngine()`
+   from `scripts/lib/nodeEngine.ts` in a scratch script (depth ≥ 14). Each player move you
    teach must lose ≤ 45 cp against the best move. Aim for ≤ 30: depth-14 scores move by
    10–20 cp with the hash state, so a 40 cp move can fail `validate` later. Also look at
    the top 5 replies. A sound-looking plan move can be a trap in one branch (the London
@@ -28,6 +28,10 @@ src/plugins/openings/<id>/
    - `id` (kebab-case), `order`, `playerColor`, `repertoireSlot`, `accentTheme`,
      `fallbackIcon`, `introVoice`, `explorer` (a baked file in `public/data/explorer/`),
      `recipe` (the dream setup, both sides, for the printable card).
+   - `bookName` on the plugin ("London System") and on each node ("Advance Variation:
+     3.e5 Bf5"): what chess books call it, at most 64 characters. It is on-screen text
+     for the Advanced level only, shown beside the nickname. Notation is fine here; it is
+     never spoken, so it needs no clip.
    - Nodes: ids are `<plugin-id>.<name>`. `startingFen` is usually `START_FEN`. Use
      `after(...)` for a later start, and `leadInOpponentMoveSan` for Black nodes.
    - `blueprintSteps`: legal from `startingFen`. Voice only on the moves that matter.
@@ -45,14 +49,14 @@ src/plugins/openings/<id>/
    - `evaluateStructure`: the node's own goal plus the three goals (center, pieces out,
      castled). It runs after every boss move, so keep it cheap and pure.
    - `guidedHintShapes`: arrows for the Guided stage. Pure; never mutate the board.
-   - `reviewDrills`: positions with the kid to move, where a sound plan move is the
+   - `reviewDrills`: positions with the player to move, where a sound plan move is the
      answer. Add each drill plus its answer to `engineCheckedLines` so `validate`
      checks it.
    - `bossPersonas`, optional `bossMoves` (default 12), `engineCheckedLines` (every
      blueprint and branch you teach).
    - `extraLines`: every line a predicate can say (habits, praise). Lines that only a
      function returns are not found any other way, so the voice build would skip them.
-4. **Kid-facing lines.** Each is `{ voiceId: "<plugin-id>.…", voiceText }`, at most 14
+4. **Spoken lines.** Each is `{ voiceId: "<plugin-id>.…", voiceText }`, at most 14
    words, plain spoken English for a five-year-old, no square names or notation (the
    board arrows show where). Upbeat, never scary or babyish. All wording original:
    never copy from a book (`references/` is gitignored and copyrighted). Never put a

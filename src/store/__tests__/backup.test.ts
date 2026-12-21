@@ -7,14 +7,14 @@ import { BACKUP_KIND, backupFilename, makeBackup, parseBackup, parseBackupText }
 import { newProfile, type ProfilesState } from "../useProfileStore.ts";
 
 function sample(): ProfilesState {
-  const a = newProfile("k1", "Test Kid A", "club", "cat");
+  const a = newProfile("k1", "Test Player A", "club", "cat");
   a.xp = 120;
   a.days = ["2026-12-01", "2026-12-02"];
   a.nodes = { "some-world.lesson-1": { completed: true, bestStars: 3, crown: "gold", plays: 4 } };
-  a.missed = [{ id: "m1", fen: after("d4 d5 Bf4"), kidColor: "w", kind: "missed-gift", playedSan: "e3", bestSan: "Bxc7", nodeId: "some-world.lesson-1", at: "2026-12-02T10:00:00.000Z" }];
-  a.cards = { c1: { id: "c1", source: "drill", fen: after("d4"), kidColor: "b", nodeId: "n", fsrs: { due: "2026-12-03T00:00:00.000Z" } } };
+  a.missed = [{ id: "m1", fen: after("d4 d5 Bf4"), playerColor: "w", kind: "missed-gift", playedSan: "e3", bestSan: "Bxc7", nodeId: "some-world.lesson-1", at: "2026-12-02T10:00:00.000Z" }];
+  a.cards = { c1: { id: "c1", source: "drill", fen: after("d4"), playerColor: "b", nodeId: "n", fsrs: { due: "2026-12-03T00:00:00.000Z" } } };
   a.unlockAll = true;
-  return { v: 3, activeId: "k2", profiles: [a, newProfile("k2", "Test Kid B", "starter", "turtle")] };
+  return { v: 4, activeId: "k2", profiles: [a, newProfile("k2", "Test Player B", "starter", "turtle")] };
 }
 
 describe("backup", () => {
@@ -30,11 +30,11 @@ describe("backup", () => {
   });
 
   it("accepts a bare profiles state and migrates a v1 one", () => {
-    const res = parseBackup({ v: 1, activeId: "p1", profiles: [{ id: "p1", name: "Test Kid A", xp: 40, nodes: {} }] });
+    const res = parseBackup({ v: 1, activeId: "p1", profiles: [{ id: "p1", name: "Test Player A", xp: 40, nodes: {} }] });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.state.v).toBe(3);
-    expect(res.state.profiles[0]).toMatchObject({ name: "Test Kid A", xp: 40, level: "starter", missed: [], cards: {}, unlockAll: false });
+    expect(res.state.v).toBe(4);
+    expect(res.state.profiles[0]).toMatchObject({ name: "Test Player A", xp: 40, level: "starter", missed: [], cards: {}, unlockAll: false });
   });
 
   it("refuses things that aren't our backups", () => {
@@ -44,14 +44,14 @@ describe("backup", () => {
     expect(parseBackup({ version: 1, levels: {} }).ok).toBe(false); // another app's progress file
     expect(parseBackup({ kind: "something-else", version: 1, data: sample() }).ok).toBe(false);
     expect(parseBackup({ kind: BACKUP_KIND, version: 99, data: sample() }).ok).toBe(false);
-    expect(parseBackup({ v: 4, profiles: sample().profiles }).ok).toBe(false);
+    expect(parseBackup({ v: 5, profiles: sample().profiles }).ok).toBe(false);
     expect(parseBackup({ v: 2, activeId: "x", profiles: [] }).ok).toBe(false);
   });
 
   it("refuses damaged or duplicate profiles", () => {
-    expect(parseBackup({ v: 2, profiles: [{ name: "Test Kid A" }] }).ok).toBe(false);
+    expect(parseBackup({ v: 2, profiles: [{ name: "Test Player A" }] }).ok).toBe(false);
     expect(parseBackup({ v: 2, profiles: [{ id: "k1", name: 7 }] }).ok).toBe(false);
-    expect(parseBackup({ v: 2, profiles: [{ id: "k1", name: "Test Kid A" }, { id: "k1", name: "Test Kid B" }] }).ok).toBe(false);
+    expect(parseBackup({ v: 2, profiles: [{ id: "k1", name: "Test Player A" }, { id: "k1", name: "Test Player B" }] }).ok).toBe(false);
   });
 
   it("drops broken fields instead of trusting them", () => {
@@ -61,7 +61,7 @@ describe("backup", () => {
       profiles: [
         {
           id: "k1",
-          name: "Test Kid A",
+          name: "Test Player A",
           level: "grandmaster",
           xp: "lots",
           days: ["2026-12-01", "yesterday"],
@@ -102,8 +102,24 @@ describe("backup: belts and stats (v3)", () => {
     expect(a.stats.free).toBe(7);
     expect(a.belt).toBe("yellow");
     expect(a.missed[0].beatenAt).toBe("2026-12-10T10:00:00.000Z");
-    const old = parseBackup({ v: 2, activeId: "k1", profiles: [{ id: "k1", name: "Test Kid A", days: ["2026-12-01", "2026-12-02"] }] });
+    const old = parseBackup({ v: 2, activeId: "k1", profiles: [{ id: "k1", name: "Test Player A", days: ["2026-12-01", "2026-12-02"] }] });
     expect(old.ok && old.state.profiles[0].stats.playDays).toBe(2);
     expect(old.ok && old.state.profiles[0].belt).toBe("white");
+  });
+
+  it("keeps an Advanced player's level", () => {
+    const s = sample();
+    s.profiles[1].level = "advanced";
+    const res = parseBackup(JSON.parse(JSON.stringify(makeBackup(s))));
+    expect(res.ok && res.state.profiles[1].level).toBe("advanced");
+  });
+
+  it("restores a backup made before the kid → player rename", () => {
+    // A v3 file as the app wrote it: the side is `kidColor`.
+    const v3 = JSON.parse(JSON.stringify(makeBackup(sample(), new Date("2026-12-13T09:00:00Z")).data).replaceAll("playerColor", "kidColor"));
+    v3.v = 3;
+    expect(JSON.stringify(v3)).not.toContain("playerColor");
+    const res = parseBackup({ kind: BACKUP_KIND, version: 1, savedAt: "2026-12-13T09:00:00.000Z", data: v3 });
+    expect(res).toEqual({ ok: true, state: sample() });
   });
 });

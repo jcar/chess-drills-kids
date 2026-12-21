@@ -79,3 +79,36 @@ body {
   border-radius: 0.75rem;
   box-shadow: 0 18px 50px rgb(0 0 0 / 0.5);
 }
+
+/* Board coordinates (levels with notation): small, inside the left and bottom
+   edges. `.board-wrap` outranks chessground's own coordinate styles. */
+.board-wrap .cg-wrap coords {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  opacity: 1;
+}
+/* One dark ink on every square (the theme's own light/dark pair is too faint here). */
+.board-wrap .cg-wrap coords.ranks coord,
+.board-wrap .cg-wrap coords.files coord {
+  color: rgb(15 23 42 / 0.65);
+}
+.board-wrap .cg-wrap coords.ranks {
+  top: 0;
+  left: 3px;
+  width: auto;
+}
+.board-wrap .cg-wrap coords.ranks coord {
+  transform: none;
+  padding-top: 1px;
+}
+.board-wrap .cg-wrap coords.files {
+  bottom: 1px;
+  left: 0;
+  height: auto;
+  text-transform: none;
+}
+.board-wrap .cg-wrap coords.files coord {
+  text-align: right;
+  padding-right: 4px;
+}

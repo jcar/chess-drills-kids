@@ -19,13 +19,14 @@ test("an old missed checkmate comes back first and is beaten", async ({ page }) 
   const nineDaysAgo = new Date(Date.now() - 9 * 86_400_000).toISOString();
   const profile = {
     id: "k1",
-    name: "Test Kid A",
+    name: "Test Player A",
     crest: "rocket",
     level: "starter",
     xp: 0,
     nodes: {},
     threatStreak: 0,
     recentBoss: [],
+    // Saved the old way (v3, `kidColor`) on purpose: this is what devices hold today, so the test also covers the upgrade.
     missed: [{ id: "m1", fen: FEN, kidColor: "w", kind: "missed-mate", playedSan: "a3", bestSan: "Qxf7#", nodeId: "london-system.escape-the-gate", at: nineDaysAgo }],
     cards: {},
     days: [],

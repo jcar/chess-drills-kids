@@ -1,5 +1,5 @@
-// Kid crests. Kids can't read yet, so the picture and its colour are how they
-// find themselves. Lucide icons stand in until the generated crest art exists
+// Player crests. The youngest players can't read yet, so the picture and its colour
+// are how they find themselves. Lucide icons stand in until the generated crest art exists
 // (SPEC §8: every image has an inline fallback).
 
 import { Bird, Cat, Dog, Fish, Rabbit, Rocket, Turtle, Zap, type LucideIcon } from "lucide-react";

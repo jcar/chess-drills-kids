@@ -1,4 +1,4 @@
-// Backup and restore for every kid profile on this iPad.
+// Backup and restore for every player profile on this iPad.
 // Adapted from Chess Quest (../chess-club/src/lib/progress.ts `parseBackup` and
 // src/app/parent/Parent.tsx `downloadJson`): a backup is plain JSON the parent
 // saves; a restore is accepted only if it looks like our profiles, then goes
@@ -36,9 +36,11 @@ const num = (x: unknown, d = 0) => (typeof x === "number" && Number.isFinite(x) 
 const str = (x: unknown): string | null => (typeof x === "string" ? x : null);
 
 const CROWNS: Crown[] = ["none", "bronze", "silver", "gold"];
-const LEVELS: Level[] = ["starter", "club"];
+const LEVELS: Level[] = ["starter", "club", "advanced"];
 const KINDS: MissedPosition["kind"][] = ["blunder", "missed-recapture", "missed-gift", "missed-mate", "threat"];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** Backups made before v4 call the player's side `kidColor`. */
+const sideOf = (x: Record<string, unknown>): "w" | "b" => ((x.playerColor ?? x.kidColor) === "b" ? "b" : "w");
 
 function legalFen(fen: unknown): fen is string {
   if (typeof fen !== "string") return false;
@@ -73,7 +75,7 @@ function cleanMissed(raw: unknown): MissedPosition[] {
     .map((m): MissedPosition => ({
       id: m.id as string,
       fen: m.fen as string,
-      kidColor: m.kidColor === "b" ? "b" : "w",
+      playerColor: sideOf(m),
       kind: m.kind as MissedPosition["kind"],
       playedSan: m.playedSan as string,
       bestSan: str(m.bestSan),
@@ -93,7 +95,7 @@ function cleanCards(raw: unknown): Record<string, ReviewCard> {
       id: str(c.id) ?? id,
       source: c.source === "missed" ? "missed" : "drill",
       fen: c.fen,
-      kidColor: c.kidColor === "b" ? "b" : "w",
+      playerColor: sideOf(c),
       nodeId: str(c.nodeId) ?? "",
       fsrs: c.fsrs,
     };
@@ -114,7 +116,7 @@ function cleanProfile(p: Record<string, unknown>): Partial<Profile> {
   out.cards = cleanCards(p.cards);
   out.days = Array.isArray(p.days) ? p.days.filter((d): d is string => typeof d === "string" && DAY.test(d)).slice(-60) : [];
   out.unlockAll = p.unlockAll === true;
-  // Stats and belts (v3). Missing in older backups: migrateProfiles fills them in.
+  // Stats and belts (v3 on). Missing in older backups: migrateProfiles fills them in.
   if (isObj(p.stats)) {
     const st = emptyStats();
     for (const k of Object.keys(st) as (keyof ProfileStats)[]) st[k] = Math.max(0, Math.round(num(p.stats[k])));
@@ -130,7 +132,7 @@ function cleanProfile(p: Record<string, unknown>): Partial<Profile> {
 
 /**
  * Accept a backup only if it looks like our profiles: either a BackupFile or a bare
- * ProfilesState (v1–v3). Every profile needs a string id and name; ids must be unique.
+ * ProfilesState (v1–v4). Every profile needs a string id and name; ids must be unique.
  */
 export function parseBackup(raw: unknown): RestoreResult {
   if (!isObj(raw)) return { ok: false, error: "That file isn't an Opening Quest backup." };
@@ -141,7 +143,7 @@ export function parseBackup(raw: unknown): RestoreResult {
     body = raw.data;
   }
   if (!isObj(body) || !Array.isArray(body.profiles)) return { ok: false, error: "That file isn't an Opening Quest backup." };
-  if (typeof body.v === "number" && body.v > 3) return { ok: false, error: "That backup is from a newer version of the app. Update the app first." };
+  if (typeof body.v === "number" && body.v > 4) return { ok: false, error: "That backup is from a newer version of the app. Update the app first." };
   if (!body.profiles.length) return { ok: false, error: "That backup has no profiles in it." };
   const profiles: Partial<Profile>[] = [];
   for (const p of body.profiles) {
@@ -151,7 +153,7 @@ export function parseBackup(raw: unknown): RestoreResult {
     profiles.push(cleanProfile(p));
   }
   if (new Set(profiles.map((p) => p.id)).size !== profiles.length) return { ok: false, error: "That backup lists the same profile twice." };
-  const state = migrateProfiles({ v: 3, activeId: body.activeId, profiles });
+  const state = migrateProfiles({ v: 4, activeId: body.activeId, profiles });
   return state ? { ok: true, state } : { ok: false, error: "That file isn't an Opening Quest backup." };
 }
 

@@ -14,6 +14,11 @@ describe("warm-up rotation", () => {
     for (const level of ["starter", "club"] as const) for (const id of WARMUP_IDS) expect(ROTATION[level]).toContain(id);
   });
 
+  it("Advanced gets the puzzle hunts only, never the mini-games", () => {
+    expect(new Set(ROTATION.advanced)).toEqual(new Set(["free-piece", "mate-in-one"]));
+    for (let i = 0; i < 12; i++) expect(["free-piece", "mate-in-one"]).toContain(pickWarmup("advanced", i));
+  });
+
   it("Starter leans on Free-Piece Hunt and Hungry Horse", () => {
     const count = (id: string) => ROTATION.starter.filter((x) => x === id).length;
     const favored = count("free-piece") + count("hungry-horse");

@@ -1,6 +1,7 @@
 // The clue ladder for one-position boards (review drills, puzzles): the same two
-// steps as the lesson controller. The idle timer runs only while the kid can move
-// and the coach is quiet; it starts over after each clue.
+// steps as the lesson controller. The idle timer runs only while the player can move
+// and the coach is quiet; it starts over after each clue. Where clues don't come by
+// themselves (`auto: false`), the timer only makes the clue button pulse.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { speak, useSpeaking } from "../../audio/VoiceCoach.ts";
@@ -10,10 +11,12 @@ import type { DrawableShape, VoiceLine } from "../../plugins/types.ts";
 export interface ClueLadderOptions {
   /** The position: the ladder starts over when it changes. */
   posKey: string;
-  /** The kid can move now (timers only run then). */
+  /** The player can move now (timers only run then). */
   active: boolean;
   idleMs: number;
   stepMs: number;
+  /** Clues come by themselves after a wait (default). False: the button pulses and waits for a tap. */
+  auto?: boolean;
   /** What to point at (called once per position). */
   find: () => Clue | null | Promise<Clue | null>;
   /** What the coach says at each step. */
@@ -25,16 +28,21 @@ export interface ClueLadderOptions {
 export interface ClueLadder {
   step: ClueStep;
   shapes: DrawableShape[];
-  /** Climb to `to` now. `force` skips the "kid can move" check (right after a rewind). */
+  /** Climb to `to` now. `force` skips the "player can move" check (right after a rewind). */
   raise: (to: ClueStep, force?: boolean) => void;
   /** The lightbulb: one step up. */
   tap: () => void;
+  /** A clue is waiting for a tap: the button pulses. */
+  pulse: boolean;
+  /** Make the button pulse now (a wrong try, where clues don't come by themselves). */
+  nudge: () => void;
 }
 
 interface LadderState {
   key: string;
   step: ClueStep;
   clue: Clue | null;
+  pulse?: boolean;
 }
 
 export function useClueLadder(o: ClueLadderOptions): ClueLadder {
@@ -74,14 +82,26 @@ export function useClueLadder(o: ClueLadderOptions): ClueLadder {
     if (cur.step < 2) raise((cur.step + 1) as ClueStep);
   }, [raise]);
 
+  const nudge = useCallback(() => {
+    const { o, cur } = latest.current;
+    if (cur.step === 0 && !cur.pulse) setSt({ key: o.posKey, step: 0, clue: cur.clue, pulse: true });
+  }, []);
+
   const step = cur.step;
+  const auto = o.auto ?? true;
+  const pulse = step === 0 && !!cur.pulse;
   useEffect(() => {
     if (!o.active || speaking || step >= 2) return;
+    if (!auto) {
+      if (step > 0 || pulse) return;
+      const t = setTimeout(nudge, o.idleMs);
+      return () => clearTimeout(t);
+    }
     const t = setTimeout(() => raise((step + 1) as ClueStep), step === 0 ? o.idleMs : o.stepMs);
     return () => clearTimeout(t);
-  }, [o.active, o.posKey, o.idleMs, o.stepMs, speaking, step, raise]);
+  }, [o.active, o.posKey, o.idleMs, o.stepMs, auto, pulse, speaking, step, raise, nudge]);
 
   const clue = cur.clue;
   const shapes = useMemo(() => clueShapes(clue, step), [clue, step]);
-  return { step, shapes, raise, tap };
+  return { step, shapes, raise, tap, pulse, nudge };
 }

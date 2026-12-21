@@ -3,7 +3,7 @@
 // to src/generated/puzzles.json.
 //
 // How: simulate low-rated games (bots on both sides: real sub-1200 explorer moves
-// in the opening, then the KidBotAdapter personas, incl. "scholastic", which hangs
+// in the opening, then the BotAdapter personas, incl. "scholastic", which hangs
 // pieces) and, before every move, ask whether the side to move has
 //   • a free piece: the opponent's last move left a knight-or-bigger simply
 //     undefended or attacked by something cheaper, and exactly one capture is
@@ -15,7 +15,7 @@
 
 import { Chess, type Color, type Move, type PieceSymbol, type Square } from "chess.js";
 import { readFileSync, writeFileSync } from "node:fs";
-import { chooseBotMove } from "../src/engine/KidBotAdapter.ts";
+import { chooseBotMove } from "../src/engine/BotAdapter.ts";
 import type { ExplorerTree } from "../src/engine/explorer.ts";
 import { epd } from "../src/chess/position.ts";
 import { PIECE_VALUE } from "../src/engine/score.ts";
@@ -87,7 +87,7 @@ async function tryMate(game: Chess, sans: string[]): Promise<boolean> {
   const mates = mateMoves(game);
   if (mates.length !== 1) return false;
   const m = mates[0];
-  // Kid-level: no under-promotion, no castling or en passant mates.
+  // Beginner-level: no under-promotion, no castling or en passant mates.
   if ((m.promotion && m.promotion !== "q") || m.san.startsWith("O-O") || m.flags.includes("e")) return false;
   const a = await engine.analyze(game.fen(), { depth: DEPTH, multiPV: 1 });
   const best = a.lines[0];

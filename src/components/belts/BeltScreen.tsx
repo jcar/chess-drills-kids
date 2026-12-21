@@ -1,4 +1,4 @@
-// The kid's belt and what the next one needs, as picture goals with rings.
+// The player's belt and what the next one needs, as picture goals with rings.
 // Tapping a goal reads it aloud, so a pre-reader knows what to go do.
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { useEffect } from "react";
@@ -8,6 +8,7 @@ import { GOAL_LINES, PROGRESS } from "../../lines/progress.ts";
 import { BOSS_NODE_IDS } from "../../plugins/registry.ts";
 import { useActiveProfile } from "../../store/useProfileStore.ts";
 import { ArtImage } from "../ArtImage.tsx";
+import { CoachCaption } from "../CoachCaption.tsx";
 import { BeltKnot } from "./BeltKnot.tsx";
 import { GoalRing } from "./GoalRing.tsx";
 
@@ -37,10 +38,14 @@ export function BeltScreen({ onExit }: { onExit: () => void }) {
           )}
         </div>
         {next ? (
-          <div className="grid grid-cols-2 gap-4" aria-label="goals for the next belt">
-            {next.goals.map((g) => (
-              <GoalButton key={g.kind} goal={g} />
-            ))}
+          <div className="flex flex-col items-center gap-4">
+            <div className="grid grid-cols-2 gap-4" aria-label="goals for the next belt">
+              {next.goals.map((g) => (
+                <GoalButton key={g.kind} goal={g} />
+              ))}
+            </div>
+            {/* Readers see what a tapped goal means; everyone hears it. */}
+            <CoachCaption className="w-full max-w-sm text-center" />
           </div>
         ) : (
           <div className="text-3xl font-black text-amber-300">Black belt!</div>

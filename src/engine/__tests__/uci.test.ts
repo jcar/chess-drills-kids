@@ -29,7 +29,7 @@ describe("scores", () => {
     expect(isMateScore(900)).toBe(false);
   });
 
-  it("flips side-to-move scores to the kid's view", () => {
+  it("flips side-to-move scores to the player's view", () => {
     expect(forColor(50, "w", "w")).toBe(50);
     expect(forColor(50, "b", "w")).toBe(-50);
   });

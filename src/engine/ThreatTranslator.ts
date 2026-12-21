@@ -1,4 +1,4 @@
-// Turns the engine's punishment of a kid's move (the opponent's best reply,
+// Turns the engine's punishment of a player's move (the opponent's best reply,
 // refutationPv[0]) into one short, pre-recorded line plus a crimson arrow.
 // The line set is finite on purpose (attacker × target, plus mate/fork/check),
 // so every line has a recorded clip. No square names: the arrow shows where.
@@ -41,13 +41,13 @@ export interface Threat {
 }
 
 /**
- * Explain the opponent's best reply after the kid's move.
- * @param fenAfterKidMove position with the opponent to move
+ * Explain the opponent's best reply after the player's move.
+ * @param fenAfterPlayerMove position with the opponent to move
  * @param replyUci the engine's best reply (refutation pv[0])
- * @param replyCpForOpponent the engine score after the kid's move, from the opponent's view
+ * @param replyCpForOpponent the engine score after the player's move, from the opponent's view
  */
-export function translateThreat(fenAfterKidMove: string, replyUci: string, replyCpForOpponent: number): Threat {
-  const reply = moveFromUci(fenAfterKidMove, replyUci);
+export function translateThreat(fenAfterPlayerMove: string, replyUci: string, replyCpForOpponent: number): Threat {
+  const reply = moveFromUci(fenAfterPlayerMove, replyUci);
   if (!reply) return { line: THREAT.generic, shapes: [] };
   const arrow: DrawableShape = { orig: reply.from, dest: reply.to, brush: "crimson" };
   if (replyCpForOpponent >= 9000) return { line: THREAT.mate, shapes: [arrow] };
@@ -56,10 +56,10 @@ export function translateThreat(fenAfterKidMove: string, replyUci: string, reply
     return { line: take(reply.piece, reply.captured), shapes: [arrow, { orig: reply.to, brush: "crimson" }] };
   }
 
-  const kid: Color = reply.color === "w" ? "b" : "w";
-  const after = new Chess(fenAfterKidMove);
+  const player: Color = reply.color === "w" ? "b" : "w";
+  const after = new Chess(fenAfterPlayerMove);
   after.move({ from: reply.from, to: reply.to, promotion: reply.promotion });
-  const hit = attackedBy(after, reply.to, kid);
+  const hit = attackedBy(after, reply.to, player);
   const valuable = hit.filter((h) => h.type === "k" || PIECE_VALUE[h.type] >= 3);
   if (valuable.length >= 2) {
     return { line: fork(reply.piece), shapes: [arrow, ...valuable.map((h) => ({ orig: h.square, brush: "crimson" as const }))] };

@@ -1,6 +1,6 @@
 // The Pawn Game: pawns only, no kings, first pawn across wins (rules in
-// src/warmups/pawnGame.ts). Kid vs a simple bot; sides swap every game. Starter
-// kids get four pawns each and a looser bot; Club kids get the full row.
+// src/warmups/pawnGame.ts). Player vs a simple bot; sides swap every game. Starter
+// players get four pawns each and a looser bot; Club players get the full row.
 
 import type { Square } from "chess.js";
 import { ChessPawn, Trophy } from "lucide-react";
@@ -24,7 +24,7 @@ export function PawnGame({ lead, onDone, onExit }: WarmupGameProps) {
   const files = profile.level === "starter" ? "cdef" : "abcdefgh";
   const wildness = profile.level === "starter" ? 0.35 : 0.1;
   const [rng] = useState(() => rngFromUrl() ?? Math.random);
-  const [kid, setKid] = useState<Side>("w");
+  const [player, setPlayer] = useState<Side>("w");
   const [state, setState] = useState<PawnState>(() => newPawnGame(files, "w"));
   const [lastMove, setLastMove] = useState<[Square, Square] | undefined>();
   const [result, setResult] = useState<PawnResult | null>(null);
@@ -44,9 +44,9 @@ export function PawnGame({ lead, onDone, onExit }: WarmupGameProps) {
     if (clock.over) void speak(WARMUP.timeUp);
   }, [clock.over]);
 
-  const end = async (r: PawnResult, kidSide: Side) => {
+  const end = async (r: PawnResult, playerSide: Side) => {
     setResult(r);
-    const won = r.winner === kidSide;
+    const won = r.winner === playerSide;
     if (won) {
       sfx.fanfare();
       setScore((s) => s + 1);
@@ -57,13 +57,13 @@ export function PawnGame({ lead, onDone, onExit }: WarmupGameProps) {
     await pause(500);
     if (!alive.current) return;
     // Swap sides for the next race.
-    const nextKid: Side = kidSide === "w" ? "b" : "w";
+    const nextPlayer: Side = playerSide === "w" ? "b" : "w";
     const fresh = newPawnGame(files, "w");
-    setKid(nextKid);
+    setPlayer(nextPlayer);
     setState(fresh);
     setLastMove(undefined);
     setResult(null);
-    void speak(nextKid === "w" ? WARMUP.pawn.again : WARMUP.pawn.theirTurn);
+    void speak(nextPlayer === "w" ? WARMUP.pawn.again : WARMUP.pawn.theirTurn);
   };
 
   const endRef = useRef(end);
@@ -73,7 +73,7 @@ export function PawnGame({ lead, onDone, onExit }: WarmupGameProps) {
 
   // The bot moves whenever it's its turn.
   useEffect(() => {
-    if (result || clock.over || state.turn === kid) return;
+    if (result || clock.over || state.turn === player) return;
     let cancelled = false;
     const t = setTimeout(() => {
       if (cancelled) return;
@@ -85,27 +85,27 @@ export function PawnGame({ lead, onDone, onExit }: WarmupGameProps) {
       setState(next);
       setLastMove([mv.from, mv.to]);
       const r = pawnResult(next);
-      if (r) void endRef.current(r, kid);
+      if (r) void endRef.current(r, player);
     }, 650);
     return () => {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [state, kid, result, clock.over, rng, wildness]);
+  }, [state, player, result, clock.over, rng, wildness]);
 
   const onMove = (from: Square, to: Square) => {
-    if (result || clock.over || state.turn !== kid) return;
+    if (result || clock.over || state.turn !== player) return;
     const next = playPawnMove(state, from, to);
-    const captured = (kid === "w" ? state.b : state.w).includes(to);
+    const captured = (player === "w" ? state.b : state.w).includes(to);
     if (captured) sfx.capture();
     else sfx.move();
     setState(next);
     setLastMove([from, to]);
     const r = pawnResult(next);
-    if (r) void end(r, kid);
+    if (r) void end(r, player);
   };
 
-  const dests = useMemo(() => (state.turn === kid ? pawnDests(state, kid) : new Map<Square, Square[]>()), [state, kid]);
+  const dests = useMemo(() => (state.turn === player ? pawnDests(state, player) : new Map<Square, Square[]>()), [state, player]);
   return (
     <WarmupShell
       title="Pawn Race"
@@ -118,13 +118,13 @@ export function PawnGame({ lead, onDone, onExit }: WarmupGameProps) {
       stars={warmupStars("pawn-game", score)}
       onExit={onExit}
       onNext={() => onDone(score)}
-      attrs={{ game: "pawn-game", kid, fen: pawnFen(state) }}
+      attrs={{ game: "pawn-game", player, fen: pawnFen(state) }}
     >
       <ChessgroundBoard
         fen={pawnFen(state)}
-        orientation={kid}
+        orientation={player}
         turnColor={state.turn}
-        movableColor={!result && !clock.over && state.turn === kid ? kid : null}
+        movableColor={!result && !clock.over && state.turn === player ? player : null}
         dests={dests}
         lastMove={lastMove}
         onMove={onMove}

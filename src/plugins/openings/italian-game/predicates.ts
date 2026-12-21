@@ -1,5 +1,5 @@
 // Italian Arrow predicates: pure chess.js geometry, no engine, no mutation of the
-// positions passed in. The kid plays White. The engine decides what is good chess;
+// positions passed in. The player plays White. The engine decides what is good chess;
 // these only say whether a sound move is "our plan", what to praise and what to hint.
 // Tested by the plugin contract tests and __tests__/italian.test.ts.
 

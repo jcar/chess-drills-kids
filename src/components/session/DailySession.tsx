@@ -1,5 +1,5 @@
 // "Play today" (SPEC §12, round 2): warm-up → Shield Check (if anything is due)
-// → the kid taps a world's big emblem → that world's next lesson → "Great
+// → the player taps a world's big emblem → that world's next lesson → "Great
 // practice today!" with stars and XP. About ten minutes.
 
 import confetti from "canvas-confetti";

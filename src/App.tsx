@@ -16,7 +16,7 @@ type View = { name: "map" } | { name: "lesson"; nodeId: string };
 export default function App() {
   const [view, setView] = useState<View>({ name: "map" });
   useEffect(() => primeAudioOnFirstTap(), []);
-  // Grown-up screens (#parent, #print). The gate is passed once per visit.
+  // Settings screens (#parent, #print). The gate is passed once per visit.
   const parentRoute = useParentRoute();
   // "Play today" and the parent area's Tournament Warm-up (components/session/nav.ts).
   const session = useSessionNav();
@@ -27,7 +27,7 @@ export default function App() {
   if (parentRoute && !gatePassed) return <ParentGate onPass={() => setGatePassed(true)} onCancel={leaveParent} />;
   if (parentRoute === "print") return <RecipeCards onExit={() => goParentRoute("parent")} />;
   if (parentRoute === "parent") {
-    // ParentArea switches the active profile to the chosen kid before starting the warm-up.
+    // ParentArea switches the active profile to the chosen player before starting the warm-up.
     return (
       <ParentArea
         onExit={leaveParent}

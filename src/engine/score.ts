@@ -1,5 +1,5 @@
 // Score helpers. Engine scores are from the side to move; the coach wants them
-// from the kid's side. A mate is mapped to a large centipawn value so scores
+// from the player's side. A mate is mapped to a large centipawn value so scores
 // compare with plain arithmetic: mating sooner is better.
 
 import type { Color } from "chess.js";

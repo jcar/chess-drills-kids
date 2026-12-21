@@ -114,7 +114,7 @@ export function ShieldCheck({
         <DrillBoard
           key={`${card.id}-${index}`}
           fen={card.fen}
-          kidColor={card.kidColor}
+          playerColor={card.playerColor}
           node={card.source === "drill" ? findNode(card.nodeId)?.node : undefined}
           locked={finished}
           onBusy={setBusy}

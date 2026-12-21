@@ -4,9 +4,12 @@ Guidance for Claude Code in this repository.
 
 ## What this is
 
-An offline iPad PWA that teaches two K–1 tournament players a London System (White) +
-Caro-Kann (Black) repertoire, with live Stockfish grading, spoken coaching and Duolingo-style
-lessons. The full design is in `SPEC.md` (locked; log changes in its §12).
+An offline iPad PWA that teaches chess openings by playing them (London System, Caro-Kann,
+Italian Game so far), with live Stockfish grading, spoken coaching and Duolingo-style lessons.
+It began for two K–1 tournament players and is now for players of any age: Starter and Club
+levels need no reading; Advanced adds captions, notation and book names for players who read.
+More openings, and later middlegames, are planned. The full design is in `SPEC.md` (locked;
+log changes in its §12; where it says "kid", read "player").
 Sibling repos it copies from: `../chess-openings` (OpeningLab: engine client, explorer data,
 local stores) and `../chess-club` (Chess Quest: Gemini asset pipeline, voice validation,
 parent gate). Copy and adapt; never import across repos.
@@ -16,9 +19,11 @@ parent gate). Copy and adapt; never import across repos.
 - `src/plugins/openings/<id>/` holds one opening each: `index.ts`, `predicates.ts`, `assets.ts`.
   `src/plugins/registry.ts` finds them with `import.meta.glob`. **Core code never names an
   opening.** Adding one = adding a folder (see `docs/ADDING_AN_OPENING_PLUGIN.md`).
-- `src/engine/`: `StockfishWorkerClient` (serialized queue), `CoachEvaluator` (grades kid
-  moves), `KidBotAdapter` (explorer frequencies then shallow MultiPV softmax; never `UCI_Elo`),
+- `src/engine/`: `StockfishWorkerClient` (serialized queue), `CoachEvaluator` (grades the
+  player's moves), `BotAdapter` (explorer frequencies then shallow MultiPV softmax; never `UCI_Elo`),
   `ThreatTranslator` (finite, pre-recorded line set).
+- `src/game/levels.ts`: one settings object per level. A feature for readers hangs off a level
+  flag (`captions`, `notation`, `autoClue`), never off a separate "adult mode".
 - `src/audio/`: `SoundEngine` (Web Audio), `VoiceCoach` (plays recorded clips).
 - `scripts/assets/`: build-time Gemini pipeline. `scripts/lib/engine.ts`: Node Stockfish for validation.
 
@@ -26,12 +31,16 @@ parent gate). Copy and adapt; never import across repos.
 
 - **No runtime network or AI calls.** `GEMINI_API_KEY` lives in `.env.local`, read only by
   `scripts/`. Never in `src/`, never `VITE_`-prefixed, never in CI.
-- **Kid privacy:** names and progress only in localStorage. Never put kid names or data in
-  code, tests, fixtures, commits or Gemini prompts.
+- **Player privacy (two of the players are young children):** names and progress only in
+  localStorage. Never put player names or data in code, tests, fixtures, commits or Gemini prompts.
+- **Saved progress must survive every change.** Profiles are versioned (`migrateProfiles`);
+  a renamed or new saved field needs a migration and a test that loads the old shape.
+- **Starter and Club stay as they are** unless the user asks: young players use them daily.
 - **Copyright:** `references/` (the user's books) is gitignored. Books decide topics only;
   all prose, voice lines and characters are original.
-- **Every kid-facing line is a `{ voiceId, voiceText }` of ≤ 14 words with a recorded clip.**
+- **Every line the coach says is a `{ voiceId, voiceText }` of ≤ 14 words with a recorded clip.**
   New or changed lines need `npm run assets -- --only=line/` then `npm run assets:build`.
+  Text that is only shown at Advanced (book names, the move list) is not spoken and needs no clip.
 - Positions are move lists (`after("d4 d5 Bf4")`), never hand-typed FENs.
 - Lesson lines must pass the engine check in `npm run validate`.
 - Never read localStorage during render; use `createLocalStore` + `useLocalStore`.

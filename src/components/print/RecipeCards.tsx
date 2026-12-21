@@ -1,5 +1,5 @@
 // Printable picture recipe cards, one per installed opening: the dream setup on
-// a big board with numbered arrows for the kid's moves, and the same moves as a
+// a big board with numbered arrows for the player's moves, and the same moves as a
 // strip of circled numbers + piece pictures. No notation: a pre-reader follows
 // the numbers. Reached from the parent area; prints one card per page.
 
@@ -43,7 +43,7 @@ function Card({ plugin }: { plugin: OpeningPlugin }) {
           <h2 className="text-3xl font-black">{plugin.title}</h2>
           <div className="text-lg font-bold text-slate-500">{plugin.subtitle}</div>
         </div>
-        {/* The kid's side, as a picture: a white or black king. */}
+        {/* The player's side, as a picture: a white or black king. */}
         <img src={PIECE_IMAGES[`${plugin.playerColor}k`]} alt={plugin.playerColor === "w" ? "You play White" : "You play Black"} className="h-20 w-20 rounded-full bg-slate-200 p-1" />
       </header>
       {recipe ? (
@@ -66,9 +66,9 @@ function Card({ plugin }: { plugin: OpeningPlugin }) {
           ))}
         </div>
       ) : (
-        <p className="text-lg text-rose-700">This world's recipe has a move that doesn't work. Tell the app's grown-up.</p>
+        <p className="text-lg text-rose-700">This world's recipe has a move that doesn't work.</p>
       )}
-      <p className="mt-4 text-center text-sm text-slate-500">For grown-ups: set up a real board and play the numbered moves in order, 1, 2, 3…</p>
+      <p className="mt-4 text-center text-sm text-slate-500">Set up a real board and play the numbered moves in order, 1, 2, 3…</p>
     </article>
   );
 }

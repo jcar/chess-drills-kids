@@ -32,7 +32,7 @@ describe("daily session plan", () => {
     expect(sessionStars({ warmup: true, shield: false, lesson: false })).toBe(1);
   });
 
-  it("a brand-new Starter kid opens with a Free-Piece Hunt, then Hungry Horse", () => {
+  it("a brand-new Starter player opens with a Free-Piece Hunt, then Hungry Horse", () => {
     expect(pickWarmup("starter", 0)).toBe("free-piece");
     expect(pickWarmup("starter", 1)).toBe("hungry-horse");
   });

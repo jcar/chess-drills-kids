@@ -366,3 +366,24 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   move comes from the Réti explorer tree, with e4/d4 biased out. Star 2 is the three goals only (vs
   1.c4 the bishop stays home: …c6 first cost 34 cp there, so the door closes first, then …d5).
   Its own hint function (`anythingHints`) holds the engine findings; other nodes keep `shieldHints`.
+- 2026-12-21 (round 5, not only for kids; the parent uses it too, and more openings and later
+  middlegames are planned):
+  - **"Player", not "kid", in code and on screen.** `KidBotAdapter` is now `BotAdapter`, `KidPanel`
+    is `PlayerPanel`, `kidColor` is `playerColor`; where this spec says "kid", read "player". Saved
+    data moves to v4 (`playerColor`; warm-up progress keyed under `players`). v1–v3 data and older
+    backups upgrade on load with nothing dropped (unit-tested, and two e2e tests seed the old shape).
+    The parent area is labelled "Settings"; the gate is unchanged. The repo name and the app's
+    address are unchanged (renaming the repo would move the installed app).
+  - **A third level, Advanced** (`src/game/levels.ts`), for players who read. Same lessons and the
+    same spoken lines, plus: the coach's words as text (`CoachCaption`), board coordinates and the
+    move list, book names (`bookName` on plugins and nodes), a tougher bot (depth +2, temperature
+    ×0.75, hanging ×0.25: a first setting, to tune by playing), clues only on a tap (`autoClue:
+    "never"`; the lightbulb pulses after the wait or after wrong tries), a rare Threat Check, and
+    the two puzzle hunts as warm-ups (no Pawn Game or Hungry Horse). It is set by hand only:
+    `adaptLevel` moves players between Starter and Club and never into or out of Advanced.
+    **Starter and Club are unchanged.**
+  - §1's "No reading required" now means Starter and Club. Every spoken line still has a clip;
+    text shown only at Advanced (book names, the move list) is never spoken.
+  - The real-board finish at Advanced says "Nice one!" instead of "Show a grown-up." A new line
+    for it was tried twice and failed the voice check (the TTS returned 20–36 s clips), so none
+    was added; look at the voice pipeline before the next batch of lines.

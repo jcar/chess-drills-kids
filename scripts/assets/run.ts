@@ -7,7 +7,7 @@
 //   npm run assets -- --workers=6      calls at once (default 3)
 // Outputs land in scripts/.cache/assets/<id>/<hash>-v<n>.<ext>; the ledger keeps
 // the running spend, and a run that would pass BUDGET_USD doesn't start.
-// Prompts carry art direction and lesson text only: never kid names or data.
+// Prompts carry art direction and lesson text only: never player names or data.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";

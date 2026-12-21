@@ -1,12 +1,12 @@
 // Caro-Kann Shield: the teaching layer does what the lessons say. The engine
-// side (every kid move in engineCheckedLines is sound) is `npm run validate`.
+// side (every player move in engineCheckedLines is sound) is `npm run validate`.
 
 import { existsSync, readFileSync } from "node:fs";
 import { Chess } from "chess.js";
 import { describe, expect, it } from "vitest";
 import plugin from "../index.ts";
 import { START_FEN, after, sanList } from "../../../../chess/position.ts";
-import { chooseBotMove } from "../../../../engine/KidBotAdapter.ts";
+import { chooseBotMove } from "../../../../engine/BotAdapter.ts";
 import type { ExplorerTree } from "../../../../engine/explorer.ts";
 import type { OpeningNode } from "../../../types.ts";
 
@@ -170,7 +170,7 @@ for (const n of plugin.nodes) {
       }
     });
 
-    it("the blueprint's kid moves are all on plan", () => {
+    it("the blueprint's player moves are all on plan", () => {
       const g = new Chess(n.startingFen);
       for (const s of n.blueprintSteps) {
         const b = new Chess(g.fen());
