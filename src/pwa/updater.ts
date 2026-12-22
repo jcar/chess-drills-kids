@@ -30,6 +30,9 @@ export const useUpdateState = () => useSyncExternalStore(subscribe, () => state,
 const seenStore = createLocalStore<{ build: number }>("oq:app", { build: 0 });
 
 let registration: ServiceWorkerRegistration | undefined;
+/** Resolves once the service worker is registered (a moment after the app opens). */
+let onRegistered: (r: ServiceWorkerRegistration) => void = () => {};
+const registered = new Promise<ServiceWorkerRegistration>((resolve) => (onRegistered = resolve));
 let skipWaiting: (() => Promise<void>) | undefined;
 let started = false;
 const startedAt = Date.now();
@@ -73,6 +76,7 @@ export function startUpdater() {
     onRegisteredSW: (_url, r) => {
       if (!r) return;
       registration = r;
+      onRegistered(r);
       dispatch({ type: "registered", controlled: !!navigator.serviceWorker.controller });
       if (r.waiting && navigator.serviceWorker.controller) {
         waitingAtOpen = true;
@@ -102,7 +106,7 @@ export function startUpdater() {
 
 /** Ask whether there is a newer version. `byHand`: a tap, so the screen shows the asking. */
 export async function checkForUpdate(byHand = true) {
-  if (!registration) return;
+  if (state.phase === "unsupported") return;
   lastCheck = now();
   if (!navigator.onLine) {
     if (byHand) {
@@ -113,10 +117,13 @@ export async function checkForUpdate(byHand = true) {
   }
   if (byHand) dispatch({ type: "check" });
   try {
+    // A tap in the first moment after opening waits for the registration instead of doing nothing.
+    const r = registration ?? (await Promise.race([registered, wait(8000).then(() => null)]));
+    if (!r) throw new Error("not registered");
     // Long enough to see that it looked.
-    await Promise.all([registration.update(), byHand ? wait(700) : null]);
-    if (registration.waiting && navigator.serviceWorker.controller) dispatch({ type: "ready", at: now() });
-    else if (!registration.installing) dispatch({ type: "current", at: now() });
+    await Promise.all([r.update(), byHand ? wait(700) : null]);
+    if (r.waiting && navigator.serviceWorker.controller) dispatch({ type: "ready", at: now() });
+    else if (!r.installing) dispatch({ type: "current", at: now() });
   } catch {
     dispatch({ type: "offline", at: now() });
   }
