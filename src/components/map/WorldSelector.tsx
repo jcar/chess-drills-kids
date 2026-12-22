@@ -19,6 +19,8 @@ import { BeltCeremony } from "../belts/BeltCeremony.tsx";
 import { BeltKnot } from "../belts/BeltKnot.tsx";
 import { BeltScreen } from "../belts/BeltScreen.tsx";
 import { BELT_NAME } from "../belts/goalText.ts";
+import { UpdateToast } from "../../pwa/UpdateToast.tsx";
+import { BUILD, buildDate, versionLabel } from "../../pwa/version.ts";
 import { TodayButton } from "../session/TodayButton.tsx";
 
 const ACCENT = {
@@ -40,6 +42,7 @@ export function WorldSelector({ onOpen }: { onOpen: (nodeId: string) => void }) 
   return (
     <div className="h-app overflow-y-auto">
       {profile.beltPending && <BeltCeremony belt={profile.beltPending} onDone={() => clearBeltPending(profile.id)} />}
+      <UpdateToast />
       <div className="mx-auto max-w-[1240px]">
         <header className="flex items-center gap-2 px-2 pt-1 md:px-4">
           <div className="hidden pr-2 text-2xl font-black tracking-tight lg:block">Opening Quest</div>
@@ -79,6 +82,11 @@ export function WorldSelector({ onOpen }: { onOpen: (nodeId: string) => void }) 
             <OpeningRow key={plugin.id} plugin={plugin} profile={profile} notation={notation} onOpen={onOpen} />
           ))}
         </div>
+        {/* Which version this is. The updater is in Settings, and shows a card here when a new one is ready. */}
+        <footer className="-mt-1.5 pb-1 text-center text-[11px] font-bold leading-4 text-slate-500" data-testid="home-version">
+          Opening Quest · {versionLabel(BUILD)}
+          {buildDate(BUILD) ? ` · ${buildDate(BUILD)}` : ""}
+        </footer>
       </div>
     </div>
   );

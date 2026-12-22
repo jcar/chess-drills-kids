@@ -556,3 +556,32 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
     on wide screens, "1 of 4 to Green"). This puts words on a screen Starter and Club players
     see, at the user's request: the pictures, bars and tap-to-hear stay, so it still works
     without reading, and no spoken line changed. The belt rules themselves are unchanged.
+- 2026-12-22 (round 8; asked for by the user: show which version the app is, with an updater):
+  - **Version.** The version is the number of commits on main (37 for this change), baked in at
+    build time with the commit's short id and date (`vite.config.ts`, `src/pwa/version.ts`). The
+    deploy workflow fetches the whole history so the count is right. It shows as a small line
+    under the openings on the home screen and, with the date and commit, in Settings → App version.
+  - **Updater.** The service worker changed from "take over at once" to "download, then wait"
+    (`registerType: "prompt"`), because taking over at once could swap the app's files under a
+    lesson in progress. A new version is found by the browser when the app opens, by the app
+    when it comes back to the front (at most once an hour), or by "Check for updates" in
+    Settings. It downloads whole in the background, then waits. The home screen then shows a
+    card ("Version 38 is ready", Update, or close it for later); Settings shows the same with
+    every step named (checking, downloading, ready, updating, up to date and when it last
+    checked, no connection, failed). It is switched to on a tap, or by itself when the app is
+    opened with an update already waiting (once per visit, in the first four seconds, before a
+    lesson can have started). Never during a lesson: the card is only on the home screen. After
+    an update the home screen says "Updated to version 38" once.
+  - **`version.json`** sits beside the app, is never cached, and is how a running app learns the
+    number of the version on its way.
+  - **Network.** The updater talks only to the app's own hosting (the service worker check and
+    `version.json`) and sends nothing about the player. This is the one exception to "no runtime
+    network calls".
+  - **How it was checked.** Unit tests cover the state machine. The update itself was rehearsed
+    against the built app in a real browser: version 100 installed and saved for offline use; a
+    check found nothing; version 101 was published, found, downloaded, shown as ready and
+    applied from the home card; version 102 was found by the browser alone and switched to on
+    the next open; with the network off the check said so and the app still loaded.
+  - **Devices that already have the app** run the old "take over at once" worker and the old
+    screens, which cannot show the card: they pick this version up the first time the app is
+    fully closed and opened again. From then on updates go as above.

@@ -10,6 +10,7 @@ import { addProfile, MAX_NAME_LENGTH, replaceAllProfiles, useProfiles } from "..
 import { CrestBadge } from "../profile/CrestBadge.tsx";
 import { PlayerPanel } from "./PlayerPanel.tsx";
 import { ConfirmDialog, Section, Toggle, type ConfirmRequest } from "./ui.tsx";
+import { AppVersion } from "../../pwa/AppVersion.tsx";
 
 export function ParentArea({ onExit, onPrint, onTournamentWarmup }: { onExit: () => void; onPrint: () => void; onTournamentWarmup?: () => void }) {
   const state = useProfiles();
@@ -146,6 +147,8 @@ export function ParentArea({ onExit, onPrint, onTournamentWarmup }: { onExit: ()
             </p>
           )}
         </Section>
+
+        <AppVersion />
       </div>
 
       {confirm && <ConfirmDialog req={confirm} onClose={() => setConfirm(null)} />}

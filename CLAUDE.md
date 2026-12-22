@@ -27,12 +27,18 @@ parent gate). Copy and adapt; never import across repos.
 - `src/audio/`: `SoundEngine` (Web Audio), `VoiceCoach` (plays recorded clips, and nothing else).
 - `src/store/openings.ts`: which openings a player sees (`shownOpenings`). Each player can turn
   openings off in Settings; anything a player chooses from or reviews reads this, not the registry.
+- `src/pwa/`: the app's version (`version.ts`: commits on main, baked in by `vite.config.ts`) and its
+  updater (`updateState.ts` pure state machine, `updater.ts` service-worker wiring, the home card and
+  the Settings section). A new version downloads in the background and waits; it is switched to on a
+  tap or a fresh open, never mid-lesson.
 - `scripts/assets/`: build-time Gemini pipeline. `scripts/lib/engine.ts`: Node Stockfish for validation.
 
 ## Rules
 
 - **No runtime network or AI calls.** `GEMINI_API_KEY` lives in `.env.local`, read only by
-  `scripts/`. Never in `src/`, never `VITE_`-prefixed, never in CI.
+  `scripts/`. Never in `src/`, never `VITE_`-prefixed, never in CI. The one exception is the app
+  fetching itself: the service worker's update check and `version.json`, both from the app's own
+  hosting, sending nothing about the player.
 - **Player privacy (two of the players are young children):** names and progress only in
   localStorage. Never put player names or data in code, tests, fixtures, commits or Gemini prompts.
 - **Saved progress must survive every change.** Profiles are versioned (`migrateProfiles`);

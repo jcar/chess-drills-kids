@@ -1,7 +1,7 @@
 name: Deploy to GitHub Pages
 
 # Adapted from ../chess-club. Builds the PWA and publishes it to Pages.
-# No secrets: the app makes no network calls, and Gemini assets are built
+# No secrets: the app talks only to its own hosting (to update itself), and Gemini assets are built
 # locally and committed (public/voice, public/art).
 
 on:
@@ -22,7 +22,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # The whole history: the app's version number is the count of commits (vite.config.ts).
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:

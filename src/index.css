@@ -143,3 +143,23 @@ button:not(:disabled) {
   text-align: right;
   padding-right: 4px;
 }
+
+/* The updater's "something is happening" bar: a slug sliding across (pwa/UpdateToast.tsx). */
+@keyframes update-bar {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(310%);
+  }
+}
+.update-bar {
+  animation: update-bar 1.3s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-bar {
+    animation: none;
+    width: 100%;
+    opacity: 0.6;
+  }
+}
