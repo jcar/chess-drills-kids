@@ -1,4 +1,4 @@
-// The Caro-Kann Shield (Black). SPEC §7.2. Every blueprint, branch and review
+// The Caro-Kann Defense (Black; its badge art is "the Caro-Kann Shield"). SPEC §7.2. Every blueprint, branch and review
 // answer below was run through Stockfish (depth 14–18) before it was written;
 // `npm run validate` re-checks the engineCheckedLines.
 //
@@ -738,15 +738,14 @@ const shieldVsAnything: OpeningNode = {
 const plugin: OpeningPlugin = {
   id: "caro-kann",
   order: 2,
-  title: "Caro-Kann Shield",
-  bookName: "Caro-Kann Defence",
+  title: "Caro-Kann Defense",
   subtitle: "Black",
   repertoireSlot: "black-vs-e4",
   playerColor: "b",
   accentTheme: "amber",
   badgeAssetId: assets.badge.id,
   fallbackIcon: "shield",
-  introVoice: v("intro", "Welcome to the Caro-Kann Shield! Build a pawn wall they can't crack."),
+  introVoice: v("intro", "Welcome to the Caro-Kann Defense! Build a pawn wall they can't crack."),
   explorer: "caro-kann",
   // The dream setup: helper pawn, center pawn, bishop outside the pyramid, knights out, castled.
   recipe: "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 Nd7 O-O Be7 c3 Nh6 Nbd2 O-O",

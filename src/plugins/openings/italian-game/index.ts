@@ -1,4 +1,4 @@
-// The Italian Arrow (White, 1.e4). SPEC §12, round 4.
+// The Italian Game (White, 1.e4; its badge art is "the Italian Arrow"). SPEC §12, round 4.
 //
 // A second White world: the calm Italian (knight out, bishop aiming at the weak spot
 // next to their king, guard the center pawn, castle, d3 and c3), plus answers to the
@@ -147,7 +147,7 @@ const guardTheCenter: OpeningNode = {
   id: "italian-game.guard-the-center",
   order: 2,
   title: "Guard the Center",
-  bookName: "Two Knights Defence (4.d3); Petrov's Defence (3.Nc3)",
+  bookName: "Two Knights Defense (4.d3); Petrov's Defense (3.Nc3)",
   shortLabel: "Guard",
   kind: "concept",
   startingFen: START_FEN,
@@ -208,7 +208,7 @@ const kickTheQueen: OpeningNode = {
   id: "italian-game.kick-the-queen",
   order: 3,
   title: "Kick the Queen",
-  bookName: "Scandinavian Defence: 2.exd5 Qxd5 3.Nc3",
+  bookName: "Scandinavian Defense: 2.exd5 Qxd5 3.Nc3",
   shortLabel: "Kick",
   kind: "tactics",
   startingFen: START_FEN,
@@ -446,15 +446,14 @@ export const DRILLS: Record<string, Drill[]> = {
 const plugin: OpeningPlugin = {
   id: "italian-game",
   order: 3,
-  title: "Italian Arrow",
-  bookName: "Italian Game",
+  title: "Italian Game",
   subtitle: "White",
   repertoireSlot: "white-main",
   playerColor: "w",
   accentTheme: "crimson",
   badgeAssetId: assets.badge.id,
   fallbackIcon: "swords",
-  introVoice: v("intro", "Welcome to the Italian Arrow! Aim your bishop at their weak spot."),
+  introVoice: v("intro", "Welcome to the Italian Game! Aim your bishop at their weak spot."),
   explorer: "italian-game",
   // The dream setup: center pawn, knight, arrow bishop, castle, d3 and c3, the little step, the last knight.
   recipe: "e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 d6 c3 O-O h3 a6 Nbd2",

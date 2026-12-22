@@ -62,6 +62,37 @@ body {
   box-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
 }
 
+/* With a mouse or keyboard (the same app on a desktop): a hand over anything
+   tappable, and a clear ring on the control that has keyboard focus. */
+button:not(:disabled) {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid #fcd34d;
+  outline-offset: 3px;
+}
+
+/* Home: the lesson to play next has a white ring that glows, so "go here" needs
+   no reading. (Box shadows, because the button's own depth shadow is one too.) */
+.next-lesson {
+  box-shadow: 0 6px 0 rgb(0 0 0 / 0.35), 0 0 0 4px #fff;
+  animation: next-lesson 1.6s ease-in-out infinite;
+}
+@keyframes next-lesson {
+  0%,
+  100% {
+    box-shadow: 0 6px 0 rgb(0 0 0 / 0.35), 0 0 0 4px #fff, 0 0 0 4px rgb(255 255 255 / 0.6);
+  }
+  50% {
+    box-shadow: 0 6px 0 rgb(0 0 0 / 0.35), 0 0 0 4px #fff, 0 0 0 13px rgb(255 255 255 / 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .next-lesson {
+    animation: none;
+  }
+}
+
 /* Crimson threat arrows pulse; the rest stay calm. */
 .cg-wrap svg.cg-shapes [stroke="#e11d48"] {
   animation: threat-pulse 0.8s ease-in-out infinite alternate;

@@ -32,14 +32,13 @@ export const CACHE_DIR = "scripts/.cache/assets";
 export const COACH_VOICE = "Leda";
 
 /**
- * The TTS model reads plain-prose directions aloud, so they go in a
- * director's-notes header and only the TRANSCRIPT part is spoken.
+ * How the coach sounds. The TTS model speaks its input text word for word, so
+ * direction can't go in the text: it rides beside it as `speech_metadata.style`
+ * (see `speech` in gemini.ts). Until 2026-12 this was a "Director's notes" header
+ * in the text itself; the model then began reading that header aloud.
  */
-export const COACH_DIRECTION =
-  "# AUDIO PROFILE: The Coach\nA cool, upbeat arcade-game chess coach: confident, warm and encouraging, never babyish, never scary.\n\n## DIRECTOR'S NOTES\nStyle: bright energy, a big smile, talking to a six-year-old tournament player.\nPace: clear and a little slow, small pauses at punctuation.\n\n## TRANSCRIPT\n";
-
-/** One or two words read like a cue to improvise, so short lines get a firmer note. */
-export const COACH_DIRECTION_SHORT = COACH_DIRECTION.replace("## TRANSCRIPT\n", "This is one short line. Say exactly these words, nothing before or after.\n\n## TRANSCRIPT\n");
+export const COACH_STYLE =
+  "A cool, upbeat arcade-game chess coach: confident, warm and encouraging, never babyish, never scary. Bright energy, a big smile. Clear and a little slow, with small pauses at punctuation.";
 
 /** Shared art direction, prepended to every image prompt (SPEC §8). */
 export const STYLE_PRIMER =

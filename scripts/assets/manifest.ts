@@ -12,7 +12,7 @@ import { pluginLines } from "../../src/plugins/validate.ts";
 import type { VoiceLine } from "../../src/plugins/types.ts";
 import { spokenText, voiceKey } from "../../src/audio/voiceKey.ts";
 import { loadPlugins } from "../lib/plugins.ts";
-import { COACH_DIRECTION, COACH_DIRECTION_SHORT, COACH_VOICE, STYLE_PRIMER, type ModelKey } from "./config.ts";
+import { COACH_STYLE, COACH_VOICE, STYLE_PRIMER, type ModelKey } from "./config.ts";
 import { sayable } from "./sayable.ts";
 import { existsSync } from "node:fs";
 import { COACH_BELTS, COACH_POSE_REFS, COACH_POSES, COACH_SHEET, COACH_SHEET_REFS, CREST_ART, MASCOT_SAMPLES } from "./artSpecs.ts";
@@ -36,7 +36,10 @@ export type Asset =
       id: string;
       kind: "voice";
       model: ModelKey;
+      /** Spoken word for word. */
       text: string;
+      /** How to say it (delivery only; never spoken). */
+      style?: string;
       voice: string;
       label: string;
       out?: { name: string };
@@ -59,8 +62,7 @@ export async function allLines(): Promise<VoiceLine[]> {
 
 function voiceAsset(id: string, text: string, voice: string, label: string, out?: { name: string }): Asset {
   const say = sayable(spokenText(text));
-  const direction = say.split(" ").length <= 3 ? COACH_DIRECTION_SHORT : COACH_DIRECTION;
-  return { id, kind: "voice", model: "voice", text: direction + say, voice, label, out, say };
+  return { id, kind: "voice", model: "voice", text: say, style: COACH_STYLE, voice, label, out, say };
 }
 
 /** Voice auditions. Not shipped. */

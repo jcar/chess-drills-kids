@@ -8,12 +8,15 @@
 // file name; otherwise the newest.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import ffmpeg from "ffmpeg-static";
 import sharp from "sharp";
 import { CACHE_DIR } from "./config.ts";
 import { buildManifest } from "./manifest.ts";
+
+/** The smallest real clip is several KB; an empty AAC file is 44 bytes. */
+const MIN_CLIP_BYTES = 1000;
 
 const APPROVED = "scripts/assets/approved.json";
 const approved: Record<string, string> = existsSync(APPROVED) ? JSON.parse(readFileSync(APPROVED, "utf8")) : {};
@@ -63,24 +66,34 @@ async function main() {
     if (a.kind === "voice") {
       const out = `public/voice/${a.out.name}.m4a`;
       if (!file) {
-        if (existsSync(out)) voiced.push(a.out.name);
+        if (existsSync(out) && statSync(out).size >= MIN_CLIP_BYTES) voiced.push(a.out.name);
         else missing++;
         continue;
       }
-      if (!existsSync(out) || statSync(out).mtimeMs < statSync(file).mtimeMs || process.argv.includes("--reencode")) {
+      // A clip that exists but holds no sound (a crashed convert leaves a 44-byte file) is redone.
+      if (!existsSync(out) || statSync(out).size < MIN_CLIP_BYTES || statSync(out).mtimeMs < statSync(file).mtimeMs || process.argv.includes("--reencode")) {
         const trim = "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.08";
-        // The silence trim occasionally trips an ffmpeg assertion on a clip; then convert untrimmed.
-        const convert = (af: string) => execFileSync(ffmpeg as unknown as string, ["-y", "-loglevel", "error", "-i", file, "-af", af, "-ac", "1", "-ar", "24000", "-c:a", "aac", "-b:a", "32k", out], { stdio: "pipe" });
+        const run = (input: string, af: string, to: string, codec: string[]) => {
+          execFileSync(ffmpeg as unknown as string, ["-y", "-loglevel", "error", "-i", input, "-af", af, "-ac", "1", "-ar", "24000", ...codec, to], { stdio: "pipe" });
+          // ffmpeg can abort and still leave an empty file behind: that is a failure too.
+          if (statSync(to).size < MIN_CLIP_BYTES) throw new Error("empty output");
+        };
+        const AAC = ["-c:a", "aac", "-b:a", "32k"];
         try {
-          convert(`${trim},areverse,${trim},areverse,loudnorm=I=-16:TP=-1.5`);
+          run(file, `${trim},areverse,${trim},areverse,loudnorm=I=-16:TP=-1.5`, out, AAC);
         } catch {
+          // Trim and loudness in one pass trips an ffmpeg assertion on some clips; in two passes it doesn't.
+          const tmp = join(CACHE_DIR, "trim-tmp.wav");
           try {
-            convert("loudnorm=I=-16:TP=-1.5");
-            console.warn(`  ${a.id}: converted without the silence trim`);
+            run(file, `${trim},areverse,${trim},areverse`, tmp, ["-c:a", "pcm_s16le"]);
+            run(tmp, "loudnorm=I=-16:TP=-1.5", out, AAC);
           } catch {
             console.error(`✗ ${a.id}: ffmpeg could not convert ${file}; re-record it (delete that file, then npm run assets -- --only=${a.id})`);
+            rmSync(out, { force: true });
             missing++;
             continue;
+          } finally {
+            rmSync(tmp, { force: true });
           }
         }
       }

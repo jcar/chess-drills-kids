@@ -32,8 +32,8 @@ describe("plugin registry", () => {
 
 for (const plugin of PLUGINS) {
   describe(`plugin ${plugin.id}`, () => {
-    it("book names, when given, are short on-screen text", () => {
-      for (const name of [plugin.bookName, ...plugin.nodes.map((n) => n.bookName)]) {
+    it("the opening name and lesson book names are short on-screen text", () => {
+      for (const name of [plugin.title, ...plugin.nodes.map((n) => n.bookName)]) {
         if (name === undefined) continue;
         expect(name.trim()).toBe(name);
         expect(name.length).toBeGreaterThan(0);

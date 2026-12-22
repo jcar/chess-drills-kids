@@ -85,7 +85,7 @@ test("Play today: warm-up time runs out → pick a world → lesson → great pr
   // A new player has nothing to review yet, so the session goes straight to the world pick.
   await expect(page.getByTestId("session")).toHaveAttribute("data-step", "pick-world");
   await page.screenshot({ path: `test-results/pick-world-${test.info().project.name}.png` });
-  await page.getByRole("button", { name: "London Fortress" }).click();
+  await page.getByRole("button", { name: "London System" }).click();
   await expect(page.getByTestId("lesson")).toBeVisible();
   await page.getByRole("button", { name: "back to map" }).click();
   await expect(page.getByTestId("session")).toHaveAttribute("data-step", "done");

@@ -28,10 +28,17 @@ src/plugins/openings/<id>/
    - `id` (kebab-case), `order`, `playerColor`, `repertoireSlot`, `accentTheme`,
      `fallbackIcon`, `introVoice`, `explorer` (a baked file in `public/data/explorer/`),
      `recipe` (the dream setup, both sides, for the printable card).
-   - `bookName` on the plugin ("London System") and on each node ("Advance Variation:
-     3.e5 Bf5"): what chess books call it, at most 64 characters. It is on-screen text
-     for the Advanced level only, shown beside the nickname. Notation is fine here; it is
-     never spoken, so it needs no clip.
+   - `title` is the opening's real name ("London System", "Caro-Kann Defense"), never a
+     nickname: it is what the home screen, the daily picker and the recipe cards show.
+   - `bookName` on each node ("Advance Variation: 3.e5 Bf5"): what chess books call the
+     lesson, at most 64 characters. It is on-screen text for the Advanced level only,
+     shown beside the lesson's nickname. Notation is fine here; it is never spoken, so it
+     needs no clip.
+   - Keep `shortLabel` to about nine letters and an opening to nine lessons at most: the home
+     screen shows an opening as one row of tiles (they narrow from 84 to 66 px to fit), and a
+     tenth tile wraps to a second line on an iPad in landscape.
+     Four openings fill one iPad screen (`e2e/home.spec.ts` checks it); a fifth needs a
+     per-player opening picker first.
    - Nodes: ids are `<plugin-id>.<name>`. `startingFen` is usually `START_FEN`. Use
      `after(...)` for a later start, and `leadInOpponentMoveSan` for Black nodes.
    - `blueprintSteps`: legal from `startingFen`. Voice only on the moves that matter.

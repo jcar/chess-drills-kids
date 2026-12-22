@@ -105,7 +105,7 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
 
   return (
     <div
-      className="h-app flex flex-col landscape:flex-row gap-3 p-3"
+      className="h-app mx-auto landscape:max-w-[calc(100dvh+19.5rem)] flex flex-col landscape:flex-row gap-3 p-3"
       data-testid="lesson"
       data-phase={s.phase}
       data-busy={s.busy ? "1" : "0"}

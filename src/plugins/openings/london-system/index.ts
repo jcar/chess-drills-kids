@@ -1,4 +1,4 @@
-// The London Fortress (White). SPEC §7.1, round 2 (§12).
+// The London System (White; its badge art is "the London Fortress"). SPEC §7.1, round 2 (§12).
 //
 // Every taught line was run through Stockfish (depth 14) before it was written
 // here; `npm run validate` re-checks engineCheckedLines, which include every
@@ -10,21 +10,29 @@ import { START_FEN, after } from "../../../chess/position.ts";
 import { assets } from "./assets.ts";
 import {
   CHAOS_PLAN,
+  DOOR_STEPS,
   FORTRESS_PLAN,
   HIDEOUT_PLAN,
   LINES,
+  OUTPOST_STEPS,
   PYRAMID_PLAN,
   RAID_LINES,
+  STEP_BACK_STEPS,
   e3BeforeBishop,
   gateHints,
   habits,
   isChaosMove,
   isLondonMove,
+  isPlanMove,
   isRaidMove,
   londonHints,
   londonPraise,
   londonStructure,
   nc3BlocksPyramid,
+  planHints,
+  planLines,
+  planPraise,
+  planStructure,
   praiseLines,
   raidHints,
   raidPraise,
@@ -496,22 +504,316 @@ const queenRaidMasters: OpeningNode = {
   extraLines: RAID_LINES,
 };
 
+// --- 1.7–1.9: what now? -------------------------------------------------------
+// Three lessons for after the setup (SPEC §12, round 5). Each starts from a position
+// the earlier lessons reach, with the opponent to move, and teaches one plan. The
+// real-games data ends before these positions, so the bot plays from the engine. Its
+// shallow search spreads over many moves, so the branch bonuses are large: they keep it
+// on replies the plan was engine-checked against (measured: about nine games in ten).
+
+// --- 1.7 Step Back, Bishop ----------------------------------------------------
+// Starts after 1.d4 d5 2.Bf4 Nf6 3.e3 e6 4.Nf3, Black to move (…Bd6 is the most common
+// reply in sub-1000 games, 29%). Engine findings:
+//  • …Bd6: trading (1.2, 1.3), stepping back and Bd3 are all within a fifth of a pawn.
+//    This lesson teaches stepping back, as a second good answer.
+//  • …Bxg3: the rook's pawn takes back (+0.4); the pawn beside the king loses about a
+//    pawn against it. With the pawn on g3, castling short was half a pawn worse than
+//    the knight jump at depth 15, so this lesson has no castling step.
+//  • After the setup the knight jump is best or close to it (against …b6 it wins).
+
+const STEP_BACK_START = after("d4 d5 Bf4 Nf6 e3 e6 Nf3");
+const STEP_BACK_DRILLS: Drill[] = [
+  ["Bd6", "Bg3"],
+  ["Bd6 Bg3 Bxg3", "hxg3"],
+  ["Bd6 Bg3 O-O", "Nbd2"],
+  ["Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 c5", "c3"],
+  ["Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 c5 c3 Nc6", "Bd3"],
+  ["Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 c5 c3 Nc6 Bd3 h6", "Ne5"],
+  ["Bd6 Bg3 O-O Nbd2 c5 c3 Nc6 Bd3 Bxg3", "hxg3"],
+];
+
+const stepBack: OpeningNode = {
+  id: "london-system.step-back",
+  order: 7,
+  title: "Step Back, Bishop",
+  bookName: "…Bd6: Bg3 and hxg3",
+  shortLabel: "Step back",
+  kind: "concept",
+  startingFen: STEP_BACK_START,
+  blueprintSteps: blueprint(
+    "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 c5 c3 Nc6 Bd3 h6 Ne5",
+    {
+      0: [v("step-back.bp.bd6", "Their bishop wants to trade with yours."), [{ orig: "d6", dest: "f4", brush: "crimson" }]],
+      1: [LINES.stepBack, [{ orig: "f4", dest: "g3", brush: "gold" }]],
+      3: [
+        LINES.openRoad,
+        [
+          { orig: "h2", dest: "g3", brush: "gold" },
+          { orig: "h1", dest: "h7", brush: "emerald" },
+        ],
+      ],
+      5: [LINES.knightBehind, [{ orig: "b1", dest: "d2", brush: "emerald" }]],
+      7: [
+        LINES.pyramid,
+        [
+          { orig: "c3", brush: "gold" },
+          { orig: "d4", brush: "gold" },
+          { orig: "e3", brush: "gold" },
+        ],
+      ],
+      11: [LINES.outpost, [{ orig: "f3", dest: "e5", brush: "gold" }]],
+    },
+    STEP_BACK_START,
+  ),
+  blueprintOutro: v("step-back.outro", "Step back, take toward the middle, then jump in with your knight!"),
+  guidedPrompt: v("step-back.guided", "Their bishop offers a trade. This time, step back!"),
+  recallPrompt: v("step-back.recall", "No hints now. Step back and keep building!"),
+  stageMoves: { guided: 6, recall: 6 },
+  opponentBranchBiases: [
+    { at: "", bonusesCp: { Bd6: 1000 } },
+    { at: "Bd6 Bg3", bonusesCp: { Bxg3: 600, "O-O": 400 } },
+    { at: "Bd6 Bg3 Bxg3 hxg3", bonusesCp: { "O-O": 500, c5: 250 } },
+    { at: "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2", bonusesCp: { c5: 500, Nbd7: 200, h6: 200 } },
+    { at: "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 c5 c3", bonusesCp: { Nc6: 500 } },
+    { at: "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 c5 c3 Nc6 Bd3", bonusesCp: { h6: 300, b6: 300 } },
+    { at: "Bd6 Bg3 O-O Nbd2", bonusesCp: { c5: 500, b6: 250 } },
+    { at: "Bd6 Bg3 O-O Nbd2 c5 c3", bonusesCp: { Nc6: 500 } },
+    { at: "Bd6 Bg3 O-O Nbd2 c5 c3 Nc6 Bd3", bonusesCp: { Bxg3: 500, Qe7: 250 } },
+  ],
+  isThemeMove: isPlanMove(STEP_BACK_STEPS),
+  evaluateStructure: planStructure(STEP_BACK_START, "step-back"),
+  praise: planPraise(STEP_BACK_STEPS),
+  bossMoves: 10,
+  reviewDrills: STEP_BACK_DRILLS.map(([pos]) => pos),
+  guidedHintShapes: planHints(STEP_BACK_STEPS),
+  bossPersonas: ["club-starter", "scholastic", "tournament-challenger"],
+  engineCheckedLines: [
+    "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 c5 c3 Nc6 Bd3 h6 Ne5",
+    "Bd6 Bg3 O-O Nbd2 c5 c3 Nc6 Bd3 Bxg3 hxg3 h6 Ne5",
+    "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 c5 c3 Nc6 Bd3 b6 Ne5",
+    "Bd6 Bg3 c5 c3 O-O Nbd2 Nc6 Bd3 b6 Ne5",
+    "Bd6 Bg3 O-O Nbd2 c5 c3 Nc6 Bd3 Qe7 Ne5",
+    "Bd6 Bg3 Ne4 Nbd2 Nxg3 hxg3",
+    // The building moves in another order, and against other replies.
+    "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 c5 Bd3",
+    "Bd6 Bg3 Bxg3 hxg3 c5 Nbd2",
+    "Bd6 Bg3 c5 Nbd2",
+    "Bd6 Bg3 O-O Nbd2 b6 Bd3 Bb7 Ne5",
+    "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 Nbd7 Bd3 c5 c3",
+    "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 Nbd7 Bd3 c5 Ne5",
+    "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 h6 Bd3 c5 Ne5",
+    ...drillLines(STEP_BACK_DRILLS),
+  ],
+  extraLines: planLines(STEP_BACK_STEPS),
+};
+
+// --- 1.8 Knight in the Middle ---------------------------------------------------
+// Starts from the finished setup (the recipe), Black to move. Engine findings:
+//  • The knight jump is sound against every quiet reply tried (…Bb7, …Bd6, …a5, …a6, …h6,
+//    …Bd7, …Re8): within a fifth of a pawn of the best move. Against …Ne8 it is only just
+//    sound, so the bot is steered away from that. If they take the center pawn first,
+//    taking back comes first (the steps stand down while we are behind in material).
+//  • …Nxe5: the pawn takes back (+0.4, and it hits their other knight); the bishop
+//    taking back gives the edge away. If the knight runs to the back or the side, the
+//    queen to the fourth rank is best (+0.6), and once they answer her (king to the
+//    corner, or the pawn up) the second knight follows.
+//  • If their knight jumps forward instead (…Ne4) the queen swing is still best, but one
+//    move later only a hard rook move holds the edge: no step there, and the bot is
+//    steered away from it.
+//  • If they ignore the queen, a bishop move wins material (+2); the lesson has no step
+//    for it (the engine's clue shows it). If they answer with the f-pawn two steps, the
+//    pawn takes it in passing (+2); the bot is steered away from that.
+//  • With their queen beside the bishop (…Qc7) a queen step to the third rank loses a
+//    piece, so there is no step for when they don't trade: any sound move is fine there.
+
+const OUTPOST_START = after(RECIPE);
+const OUTPOST_DRILLS: Drill[] = [
+  ["Bb7", "Ne5"],
+  ["Bd6", "Ne5"],
+  ["h6", "Ne5"],
+  ["Bb7 Ne5 Nxe5", "dxe5"],
+  ["Bb7 Ne5 Nxe5 dxe5 Nd7", "Qg4"],
+  ["Bb7 Ne5 Nxe5 dxe5 Ne8", "Qg4"],
+  ["Bb7 Ne5 Nxe5 dxe5 Nd7 Qg4 Kh8", "Nf3"],
+];
+
+const knightOutpost: OpeningNode = {
+  id: "london-system.knight-outpost",
+  order: 8,
+  title: "Knight in the Middle",
+  bookName: "The e5 outpost: Ne5, then Qg4",
+  shortLabel: "Outpost",
+  kind: "concept",
+  startingFen: OUTPOST_START,
+  blueprintSteps: blueprint(
+    "Bb7 Ne5 Nxe5 dxe5 Nd7 Qg4 Kh8 Nf3",
+    {
+      1: [
+        v("outpost.bp.ne5", "Knight jumps to the middle! Your pawn and bishop both guard it."),
+        [
+          { orig: "f3", dest: "e5", brush: "gold" },
+          { orig: "d4", dest: "e5", brush: "emerald" },
+          { orig: "f4", dest: "e5", brush: "emerald" },
+        ],
+      ],
+      2: [v("outpost.bp.nxe5", "They trade knights."), [{ orig: "c6", dest: "e5", brush: "crimson" }]],
+      3: [
+        LINES.pawnKick,
+        [
+          { orig: "d4", dest: "e5", brush: "gold" },
+          { orig: "e5", dest: "f6", brush: "sapphire" },
+        ],
+      ],
+      5: [v("outpost.bp.qg4", "Their king lost a guard. Queen swings over to attack!"), [{ orig: "d1", dest: "g4", brush: "gold" }]],
+      7: [LINES.joinAttack, [{ orig: "d2", dest: "f3", brush: "emerald" }]],
+    },
+    OUTPOST_START,
+  ),
+  blueprintOutro: v("outpost.outro", "Knight to the middle. If they trade, your pawn chases their knight!"),
+  guidedPrompt: v("outpost.guided", "Your setup is built. Now jump a knight into the middle!"),
+  recallPrompt: v("outpost.recall", "No hints now. Jump in and start the attack!"),
+  stageMoves: { guided: 4, recall: 4 },
+  opponentBranchBiases: [
+    { at: "", bonusesCp: { Bb7: 700, Bd6: 350, h6: 350, Ne8: -400, cxd4: -200 } },
+    { at: "Bb7 Ne5", bonusesCp: { Nxe5: 800, Qc7: -400 } },
+    { at: "Bd6 Ne5", bonusesCp: { Bb7: 400, Qc7: -400 } },
+    { at: "h6 Ne5", bonusesCp: { Nxe5: 500, Bb7: 400, Qc7: -400 } },
+    { at: "Bb7 Ne5 Nxe5 dxe5", bonusesCp: { Nd7: 600, Ne8: 400, Ne4: -400 } },
+    { at: "Bb7 Ne5 Nxe5 dxe5 Nd7 Qg4", bonusesCp: { Kh8: 500, g6: 500, f5: -800 } },
+    { at: "Bb7 Ne5 Nxe5 dxe5 Ne8 Qg4", bonusesCp: { Kh8: 500, g6: 500, f5: -800 } },
+  ],
+  isThemeMove: isPlanMove(OUTPOST_STEPS),
+  evaluateStructure: planStructure(OUTPOST_START, "outpost"),
+  praise: planPraise(OUTPOST_STEPS),
+  bossMoves: 10,
+  reviewDrills: OUTPOST_DRILLS.map(([pos]) => pos),
+  guidedHintShapes: planHints(OUTPOST_STEPS),
+  bossPersonas: ["club-starter", "scholastic", "tournament-challenger"],
+  engineCheckedLines: [
+    "Bb7 Ne5 Nxe5 dxe5 Nd7 Qg4 Kh8 Nf3",
+    "Bb7 Ne5 Nxe5 dxe5 Nd7 Qg4 g6 Nf3",
+    "Bb7 Ne5 Nxe5 dxe5 Ne8 Qg4",
+    "Bb7 Ne5 Nxe5 dxe5 Nd7 Qg4 c4 Bc2",
+    "Bd6 Ne5",
+    "a5 Ne5",
+    "a6 Ne5",
+    "Bd7 Ne5",
+    "Re8 Ne5",
+    "Ne8 Ne5",
+    ...drillLines(OUTPOST_DRILLS),
+  ],
+  extraLines: planLines(OUTPOST_STEPS),
+};
+
+// --- 1.9 Open the Door --------------------------------------------------------
+// Starts after the bishops were traded (1.d4 d5 2.Bf4 Nf6 3.e3 e6 4.Nf3 Bd6 5.Bxd6 Qxd6,
+// then the setup), Black to move. Engine findings:
+//  • The rook behind the door pawn is the best move or within a fifth of a pawn against
+//    every quiet reply tried (…b6, …h6, …Rd8, …Bd7, …a5, …a6, …g6, …Re8, …Qe7).
+//  • The pawn push after it is best or close in all of them. If they take it, the knight
+//    takes back; if they take the other pawn instead, the door pawn steps on and forks
+//    queen and knight (+3).
+//  • …e5 first (their own break, the engine's choice) makes the push a mistake, so the
+//    steps don't apply then and the bot is steered away from it.
+
+const DOOR_START = after("d4 d5 Bf4 Nf6 e3 e6 Nf3 Bd6 Bxd6 Qxd6 Nbd2 O-O Bd3 c5 c3 Nc6 O-O");
+const DOOR_DRILLS: Drill[] = [
+  ["b6", "Re1"],
+  ["h6", "Re1"],
+  ["Rd8", "Re1"],
+  ["b6 Re1 Bb7", "e4"],
+  ["b6 Re1 Bb7 e4 dxe4", "Nxe4"],
+  ["b6 Re1 Bb7 e4 cxd4", "e5"],
+  ["b6 Re1 Bb7 e4 dxe4 Nxe4 Nxe4", "Bxe4"],
+];
+
+const openTheDoor: OpeningNode = {
+  id: "london-system.open-the-door",
+  order: 9,
+  title: "Open the Door",
+  bookName: "The e3–e4 pawn break",
+  shortLabel: "Break",
+  kind: "concept",
+  startingFen: DOOR_START,
+  blueprintSteps: blueprint(
+    "b6 Re1 Bb7 e4 dxe4 Nxe4 Nxe4 Bxe4",
+    {
+      1: [
+        LINES.rookBehind,
+        [
+          { orig: "f1", dest: "e1", brush: "gold" },
+          { orig: "e3", brush: "emerald" },
+        ],
+      ],
+      3: [v("door.bp.e4", "Remember the door you closed? Now push it open!"), [{ orig: "e3", dest: "e4", brush: "gold" }]],
+      5: [LINES.knightBack, [{ orig: "d2", dest: "e4", brush: "emerald" }]],
+      7: [
+        v("door.bp.bxe4", "Now your bishop and rook have open roads!"),
+        [
+          { orig: "e4", dest: "h7", brush: "emerald" },
+          { orig: "e1", dest: "e3", brush: "emerald" },
+        ],
+      ],
+    },
+    DOOR_START,
+  ),
+  blueprintOutro: v("door.outro", "All your pieces out? Rook behind the pawn, then open the door!"),
+  guidedPrompt: v("door.guided", "Everything is out. Get ready to open the door!"),
+  recallPrompt: v("door.recall", "No hints now. Rook behind the pawn, then push!"),
+  stageMoves: { guided: 4, recall: 4 },
+  opponentBranchBiases: [
+    { at: "", bonusesCp: { b6: 700, h6: 400, Rd8: 400, e5: -800 } },
+    { at: "b6 Re1", bonusesCp: { Bb7: 700, h6: 300, e5: -800 } },
+    { at: "h6 Re1", bonusesCp: { b6: 500, Rd8: 300, e5: -800 } },
+    { at: "Rd8 Re1", bonusesCp: { b6: 500, e5: -800 } },
+    // Taking the other pawn walks into the fork (the engine sees it, about −3), so it needs
+    // the biggest bonus to come up at all: about one game in three, the lesson's fun part.
+    { at: "b6 Re1 Bb7 e4", bonusesCp: { dxe4: 600, cxd4: 950, Nxe4: 300 } },
+    { at: "b6 Re1 Bb7 e4 dxe4 Nxe4", bonusesCp: { Nxe4: 600 } },
+  ],
+  isThemeMove: isPlanMove(DOOR_STEPS),
+  evaluateStructure: planStructure(DOOR_START, "open-door"),
+  praise: planPraise(DOOR_STEPS),
+  bossMoves: 10,
+  reviewDrills: DOOR_DRILLS.map(([pos]) => pos),
+  guidedHintShapes: planHints(DOOR_STEPS),
+  bossPersonas: ["club-starter", "scholastic", "tournament-challenger"],
+  engineCheckedLines: [
+    "b6 Re1 Bb7 e4 dxe4 Nxe4 Nxe4 Bxe4",
+    "b6 Re1 Bb7 e4 cxd4 e5",
+    "b6 Re1 Bb7 e4 Nxe4 Bxe4",
+    "Rd8 Re1 b6 e4",
+    "h6 Re1 b6 e4",
+    "h6 Re1 Rd8 e4",
+    "Bd7 Re1 Rac8 e4",
+    "b6 Re1 Rd8 e4",
+    "a5 Re1 b6 e4",
+    "g6 Re1",
+    "Re8 Re1 b6 e4",
+    "a6 Re1",
+    "Qe7 Re1",
+    "b6 Re1 Rb8 e4",
+    "b6 Re1 h6 e4",
+    ...drillLines(DOOR_DRILLS),
+  ],
+  extraLines: planLines(DOOR_STEPS),
+};
+
 const plugin: OpeningPlugin = {
   id: "london-system",
   order: 1,
-  title: "London Fortress",
-  bookName: "London System",
+  title: "London System",
   subtitle: "White",
   repertoireSlot: "white-main",
   playerColor: "w",
   accentTheme: "emerald",
   badgeAssetId: assets.badge.id,
   fallbackIcon: "castle",
-  introVoice: v("intro", "Welcome to the London Fortress! Let's build an army that never cracks."),
+  introVoice: v("intro", "Welcome to the London System! Let's build an army that never cracks."),
   explorer: "london-system",
   recipe: RECIPE,
   assets,
-  nodes: [escapeTheGate, pawnPyramid, bishopHideoutCastle, chaosPunisher, londonBossArena, queenRaidMasters],
+  nodes: [escapeTheGate, pawnPyramid, bishopHideoutCastle, chaosPunisher, londonBossArena, queenRaidMasters, stepBack, knightOutpost, openTheDoor],
 };
 
 /** Review drills with their answers, by node id (for tests). */
@@ -522,6 +824,9 @@ export const DRILLS: Record<string, Drill[]> = {
   [chaosPunisher.id]: CHAOS_DRILLS,
   [londonBossArena.id]: BOSS_DRILLS,
   [queenRaidMasters.id]: RAID_DRILLS,
+  [stepBack.id]: STEP_BACK_DRILLS,
+  [knightOutpost.id]: OUTPOST_DRILLS,
+  [openTheDoor.id]: DOOR_DRILLS,
 };
 
 export default plugin;

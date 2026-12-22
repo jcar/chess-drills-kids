@@ -387,3 +387,96 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   - The real-board finish at Advanced says "Nice one!" instead of "Show a grown-up." A new line
     for it was tried twice and failed the voice check (the TTS returned 20–36 s clips), so none
     was added; look at the voice pipeline before the next batch of lines.
+- 2026-12-21 (round 5, later the same day; asked for by the user on seeing the home screen):
+  - **Openings go by their real names.** Plugin `title` is now "London System", "Caro-Kann
+    Defense", "Italian Game" (was London Fortress, Caro-Kann Shield, Italian Arrow) at every
+    level, so the plugin-level `bookName` is gone (lessons keep theirs). Lesson nicknames are
+    unchanged. The three spoken "Welcome to the …" lines were re-recorded with the real names
+    (the badge art prompts keep the old nicknames, so the art is not regenerated).
+  - **Home is one row per opening** (was a tall winding path per opening, about three iPad
+    screens for three openings): badge, name, side and lessons-done bar, then the lessons as a
+    left-to-right path of 72 px tiles with crowns and stars; the lesson to play next has a
+    glowing white ring. Three openings fit one iPad screen in either orientation. XP sits in
+    the belt chip; "Play today" ends the header.
+  - **Desktop.** The app is for iPad and desktop: content is centred with a maximum width,
+    lesson and warm-up screens keep the side panel beside the board on wide windows, buttons
+    show a pointer and a keyboard focus ring. The daily opening picker is an auto-fit grid.
+  - **Voice pipeline fixed.** The TTS model now speaks its input word for word, so the
+    "Director's notes" header was being read aloud (that is why takes came back 20–36 s long).
+    The coach's direction moved to `COACH_STYLE`, sent as the part's `speech_metadata.style`;
+    the text sent is only the line. Lines already shipped are not re-queued. A failed take now
+    prints what was heard as well as its length.
+  - **Two clips had shipped empty** since 2026-12-13 (`core.boss.intro`, `core.principle.rim-knight`:
+    44-byte files left by an ffmpeg assertion in the trim-plus-loudness pass; the app fell back to
+    the device's own voice for them). `assets:build` now treats a clip under 1 KB as missing, checks
+    every output, and falls back to trimming and levelling in two passes; `validate` fails on an
+    empty clip. Both were rebuilt from their original takes.
+- **2026-12-21, round 5: "what now?" lessons for the London (1.7–1.9).** The parent asked what
+  comes next; the answer agreed was depth before breadth: plans for after the setup, then a
+  Slav-style opening for Black against 1.d4. Three lessons follow Queen Raid Masters, each
+  starting from a position the earlier lessons reach, opponent to move:
+  - **1.7 Step Back, Bishop** (…Bd6 met by Bg3; on …Bxg3 the rook's pawn takes back). A second
+    good answer beside the trade that 1.2 and 1.3 teach: both are within a fifth of a pawn.
+    The other pawn taking back loses about a pawn, so the engine grades it a mistake.
+  - **1.8 Knight in the Middle** (Ne5; on …Nxe5 the pawn takes back and chases the knight; then
+    Qg4, and once they answer her with the king or the g-pawn, the second knight). If they don't
+    trade there is no fixed step: a queen step loses a piece against …Qc7, so any sound move
+    counts there. No queen step either when their knight jumps to e4 (it needs an only-move
+    two moves later), and no step for Bh6 when they ignore the queen (the clue shows it).
+  - **1.9 Open the Door** (after the bishops are traded: Re1, then e3–e4; the knight takes back;
+    if they take the other pawn, e4–e5 forks queen and knight). Named for the door that lesson
+    1.1 closes.
+  - **How a plan lesson grades.** Each has a short list of steps, each tied to the kind of
+    position it was engine-checked in. Where steps fit, any of them is "our plan" (the order of
+    two building moves is the player's choice; a different sound move gets the usual "good
+    move, but today we practice our plan"); where none fits, every sound move counts. A free
+    piece still comes first, and so does getting out of danger, except that a step which is the
+    right way to take back must be that capture. While the player is behind in material the
+    steps stand down (take back first), except the pawn fork that wins it back.
+  - **The bot.** The real-games data ends before these positions, so the bot plays from the
+    engine. Its shallow search spreads over many moves (it followed a main line about half the
+    time with ordinary bonuses), so these lessons use large branch bonuses, 300 to 1000:
+    measured, it now stays on engine-checked replies about nine games in ten. Negative bonuses
+    keep it off replies the lessons don't cover (…f5 against the queen, where only taking in
+    passing is good; …e5 before the pawn break, which makes the break a mistake; …Ne4 and …Ne8
+    in 1.8). In 1.9 it walks into the pawn fork about one game in five at Starter, rarely above.
+  - **Voice.** 25 new lines recorded (390 clips; ledger $9.39 of $30).
+  - **Home row.** Nine lessons is the most one row holds on an iPad in landscape; tiles narrow
+    from 84 to 66 px to fit (72 px buttons from 1280 px wide, 66 px below).
+- **2026-12-21, round 6: the Slav Defense (a fourth opening; Black against 1.d4 2.c4).** The
+  second half of the round-5 plan. Six lessons, all from the start position with White's
+  1.d4 played for the player:
+  - **4.1 Hold the Middle** (2…c6, the helper pawn; …Nf6; …Bf5 before …e6 when no knight hits
+    the center pawn; the bishops trade on d3).
+  - **4.2 Guard the Side Pawn** (Qb3 met by …Qc8, the one square that is sound whether or not
+    the pawns have been swapped; Nh4 met by …Bg6 and …hxg6; the "little house" …h6).
+  - **4.3 The Bishop Waits** (their knight on c3: …e6 first; a pin is broken with …Be7; the
+    bishop comes out later by …b6 and …Bb7, or straight out once the door pawn has taken back).
+  - **4.4 Swap in the Middle** (3.cxd5 cxd5; door first on the open lane; the Nb5 fork threat,
+    played in 16% of real games after Bf4, is met by …Bb4+).
+  - **4.5 They Push Past** (3.c5 e5! and …Bxc5; a later push is poked with …b6).
+  - **4.6 Slav Boss Arena.**
+  - **One plan, not six.** The whole opening is one ordered list of steps in `predicates.ts`,
+    each tied to the kind of position it was engine-checked in (the London's 1.7–1.9 model).
+    Hints, "our plan" and praise all read that list, so a lesson is a blueprint, bot steering,
+    drills and a goal. Where no step fits there is no arrow and every sound move counts: that
+    is deliberate after the strike in 4.5, where the open game has no short rule (candidate
+    rules lost 45–180 cp in the tree walk).
+  - **How it was checked.** A script walked the real-games tree from 2.c4, playing the hint
+    against every reply seen in at least one game in 500, and engine-checked each hint (89
+    hints, none over 45 cp, three at 31–44). A second script played each lesson 40 times
+    against the lesson's own bot with Black following the arrow; what it found in the first
+    six moves was fixed (which pawn takes back once the door is closed, where a loose bishop
+    retreats, taking a piece left hanging mid-trade, …exd4 when they decline the strike,
+    not taking a poked pawn that a piece guards).
+  - **Not taught: the early bishop.** Against Bf4 or Bg5 before White's e3 (one real game in
+    five) only …dxc4 holds, followed by only-moves with …b5. That breaks the standing "calm
+    lines only" rule, so every lesson steers the bot off it with −900 bonuses. An honest gap:
+    a real opponent will play it. It needs its own lesson later.
+  - **Bot steering.** In the real-games phase a move's weight is its share of games times
+    e^(bonus / temperature), so ±900 decides a branch. The bot reads one bias entry per
+    position, so each lesson's entries are merged with the shared ones (`steer`).
+  - **Home.** Four openings fit one iPad screen in both orientations after tightening the
+    card spacing by a few pixels. A fifth will not: that is the point to add a per-player
+    opening picker.
+  - **Voice and art.** 62 lines recorded and the badge drawn (452 clips; ledger $10.33 of $30).

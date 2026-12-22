@@ -15,7 +15,7 @@ export interface Blob {
   data: Buffer;
 }
 
-type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
+type Part = { text: string; speech_metadata?: { style: string } } | { inlineData: { mimeType: string; data: string } };
 
 /** Token counts of the last call, for checking real costs against the estimates. */
 export let lastUsage: { prompt?: number; output?: number } = {};
@@ -49,9 +49,13 @@ export async function image(model: string, prompt: string, opts: { aspect?: stri
   return blobs[0];
 }
 
-/** Text to speech. Gemini returns raw 16-bit PCM; we wrap it as WAV. */
-export async function speech(model: string, text: string, voiceName: string): Promise<Blob> {
-  const { blobs } = await generate(model, [{ text }], { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } });
+/**
+ * Text to speech. `text` is spoken word for word; `style` says how (it goes in
+ * the part's `speech_metadata`, never in the text). Gemini returns WAV, or raw
+ * 16-bit PCM from older models, which we wrap as WAV.
+ */
+export async function speech(model: string, text: string, voiceName: string, style?: string): Promise<Blob> {
+  const { blobs } = await generate(model, [style ? { text, speech_metadata: { style } } : { text }], { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } });
   const b = blobs[0];
   if (b.mimeType.startsWith("audio/L16") || b.mimeType.includes("pcm")) {
     const rate = Number(/rate=(\d+)/.exec(b.mimeType)?.[1] ?? 24000);

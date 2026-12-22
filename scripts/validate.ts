@@ -6,6 +6,7 @@
 //   4. Every line the coach can say has a recorded clip.
 // Usage: npm run validate   (add --no-voice to skip check 4 before recording)
 
+import { existsSync, statSync } from "node:fs";
 import { Chess } from "chess.js";
 import { APP_LINES } from "../src/lines/registry.ts";
 import { pluginLines, validatePlugin } from "../src/plugins/validate.ts";
@@ -86,6 +87,12 @@ if (!process.argv.includes("--no-voice")) {
   const lines = [...APP_LINES, ...plugins.flatMap(pluginLines)];
   const missing = lines.filter((l) => !have.has(voiceKey(l.voiceText)));
   if (missing.length) problems.push(`${missing.length} lines have no recorded clip (npm run assets -- --only=line/ && npm run assets:build), e.g. ${missing[0].voiceId}`);
+  // A clip can exist and hold no sound (a crashed convert leaves a 44-byte file); the app then falls back to the device's own voice.
+  const empty = lines.filter((l) => {
+    const file = `public/voice/${voiceKey(l.voiceText)}.m4a`;
+    return have.has(voiceKey(l.voiceText)) && (!existsSync(file) || statSync(file).size < 1000);
+  });
+  if (empty.length) problems.push(`${empty.length} recorded clips are empty or missing on disk (npm run assets:build redoes them), e.g. ${empty[0].voiceId}`);
 }
 
 if (problems.length) {

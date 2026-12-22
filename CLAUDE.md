@@ -5,7 +5,7 @@ Guidance for Claude Code in this repository.
 ## What this is
 
 An offline iPad PWA that teaches chess openings by playing them (London System, Caro-Kann,
-Italian Game so far), with live Stockfish grading, spoken coaching and Duolingo-style lessons.
+Italian Game and Slav Defense so far), with live Stockfish grading, spoken coaching and Duolingo-style lessons.
 It began for two K–1 tournament players and is now for players of any age: Starter and Club
 levels need no reading; Advanced adds captions, notation and book names for players who read.
 More openings, and later middlegames, are planned. The full design is in `SPEC.md` (locked;

@@ -67,15 +67,17 @@ async function make(j: Job): Promise<Blob> {
     const refs = (a.refs ?? []).map((r) => ({ mimeType: r.endsWith(".png") ? "image/png" : r.endsWith(".webp") ? "image/webp" : "image/jpeg", data: readFileSync(r) }));
     return image(model, a.prompt, { aspect: a.aspect, size: a.size, refs });
   }
-  if (!a.say) return speech(model, a.text, a.voice);
+  if (!a.say) return speech(model, a.text, a.voice, a.style);
   for (let attempt = 1; ; attempt++) {
-    const clip = await speech(model, a.text, a.voice);
+    const clip = await speech(model, a.text, a.voice, a.style);
     const heard = await transcribe(MODELS.check, clip);
     extraCost += PRICE.check + (attempt > 1 ? PRICE.voice : 0);
     const secs = wavSeconds(clip);
     const maxSecs = 1.5 + 0.75 * a.say.split(/\s+/).length;
     if (sameWords(heard, a.say) && (secs === null || secs <= maxSecs)) return clip;
-    console.warn(`  ↻ ${a.id} try ${attempt}: ${secs !== null && secs > maxSecs ? `${secs.toFixed(1)}s is too long (max ${maxSecs.toFixed(1)}s)` : `heard "${heard.slice(0, 80)}"`}`);
+    // Say both: a long take is usually long because of extra words, and the words show why.
+    const tooLong = secs !== null && secs > maxSecs ? `${secs.toFixed(1)}s is too long (max ${maxSecs.toFixed(1)}s); ` : "";
+    console.warn(`  ↻ ${a.id} try ${attempt}: ${tooLong}heard "${heard.slice(0, 160)}"`);
     if (attempt === 3) throw new Error(`still not the line after 3 tries`);
   }
 }

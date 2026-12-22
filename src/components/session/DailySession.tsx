@@ -114,13 +114,13 @@ function WorldPick({ onPick }: { onPick: (pluginId: string) => void }) {
     void speak(SESSION.pickWorld);
   }, []);
   return (
-    <div className="grid flex-1 content-center gap-6 landscape:grid-cols-2 portrait:grid-cols-1 md:px-8">
+    <div className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] content-center gap-5 md:px-8">
       {PLUGINS.map((plugin) => {
         const Icon = ICONS[plugin.fallbackIcon];
         return (
           <button
             key={plugin.id}
-            className={`btn flex min-h-[220px] flex-col items-center justify-center gap-4 rounded-3xl ring-4 ${ACCENT_BG[plugin.accentTheme]}`}
+            className={`btn flex min-h-[200px] flex-col items-center justify-center gap-4 rounded-3xl ring-4 ${ACCENT_BG[plugin.accentTheme]}`}
             onClick={() => onPick(plugin.id)}
             aria-label={plugin.title}
           >

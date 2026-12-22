@@ -1,6 +1,7 @@
 // The Advanced level, for players who read: the coach's words as text, board
 // coordinates, the move list, book names, and clues only when asked for. The
 // first test pins down that Starter (what young players use) shows none of it.
+// (Openings go by their real names at every level; see home.spec.ts.)
 
 import { expect, test, type Page } from "@playwright/test";
 
@@ -29,7 +30,6 @@ async function openGuided(page: Page) {
 test("Starter: no text, notation or book names anywhere in a lesson", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/?seed=42");
-  await expect(page.getByTestId("world-book-name")).toHaveCount(0);
   await openGuided(page);
   await expect(page.getByTestId("caption")).toHaveCount(0);
   await expect(page.getByTestId("move-list")).toHaveCount(0);
@@ -52,8 +52,6 @@ test("Advanced: captions, notation, book names, and clues only on a tap", async 
   await expect(page.getByTestId("level-advanced")).toHaveAttribute("aria-checked", "true");
   await page.getByTestId("parent-exit").click();
 
-  // Home: each world also carries its book name.
-  await expect(page.getByTestId("world-book-name").first()).toHaveText("London System");
 
   const lesson = await openGuided(page);
   await expect(page.getByTestId("book-name")).toHaveText("London System: 1.d4 and 2.Bf4");
@@ -80,6 +78,7 @@ test("Advanced: captions, notation, book names, and clues only on a tap", async 
 
   // The level sticks across a reload.
   await page.reload();
-  await expect(page.getByTestId("world-book-name").first()).toBeVisible();
+  await expect(page.getByTestId("level-advanced")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Escape the Gate" })).toHaveAttribute("title", /London System: 1\.d4 and 2\.Bf4/);
   expect(errors).toEqual([]);
 });

@@ -44,6 +44,18 @@ export const LINES = {
   raidKnightJump: v("praise.raid-knight-jump", "Knight jumps in! It wants to fork their king and rook."),
   raidKnightGuard: v("praise.raid-knight-guard", "Knight guards that pawn. Their sneaky knight gets nothing!"),
   raidFreePawn: v("praise.raid-free-pawn", "Their queen ran off and left that pawn. Free pawn!"),
+
+  // London 1.7–1.9 (what now? plans for after the setup).
+  stepBack: v("praise.step-back", "Bishop steps back. Let them come to you!"),
+  openRoad: v("praise.open-road", "Pawn takes toward the middle. Your rook has an open road!"),
+  outpost: v("praise.outpost", "Knight jumps into the middle. What a strong square!"),
+  pawnKick: v("praise.pawn-kick", "Pawn takes back and chases their knight away!"),
+  queenSwing: v("praise.queen-swing", "Queen swings over toward their king!"),
+  joinAttack: v("praise.join-attack", "One more piece joins in. An attack needs friends!"),
+  rookBehind: v("praise.rook-behind", "Rook behind the pawn. Ready to open the door!"),
+  openDoor: v("praise.open-door", "Door open! Your pieces wake up."),
+  knightBack: v("praise.knight-back", "Knight takes back, right into the middle!"),
+  pawnFork: v("praise.pawn-fork", "Pawn fork! It attacks two pieces at once."),
 } satisfies Record<string, VoiceLine>;
 
 const has = (chess: Chess, sq: Square, color: "w" | "b", type: string) => {
@@ -583,3 +595,192 @@ export function raidPraise(before: Chess, after: Chess, moveSan: string): VoiceL
 
 /** Every line 1.6's praise can say, for its extraLines. */
 export const RAID_LINES: VoiceLine[] = [LINES.raidBlock, ...RAID_STEPS.map((s) => s.line), LINES.raidFreePawn, ...praiseLines(RAID_IDEAS)];
+
+// --- London 1.7–1.9: what now? ---------------------------------------------------
+// Plans for after the setup: the answer to a bishop trade offer (1.7), the knight jump
+// into the middle (1.8) and the pawn break (1.9). A plan here is a short list of steps,
+// each tied by its `when` to the kind of position the engine checked it in (depth
+// 14–16; the findings are next to each node in index.ts). Where no step fits, any
+// sound move is fine: these positions have several good moves, and the engine grades.
+
+/** A plan step and the line that praises it (null: a routine move, a chime). */
+interface NamedStep extends PlanStep {
+  when: (chess: Chess) => boolean;
+  line: VoiceLine | null;
+  /** The step also stands when we are behind in material (a fork that wins it back). */
+  behind?: true;
+}
+
+const empty = (c: Chess, sq: Square) => !c.get(sq);
+/** A Black knight or pawn is chasing the piece on `sq` (a bishop guarded by a pawn still has to move). */
+const chased = (c: Chess, sq: Square) => c.attackers(sq, "b").some((a) => ["n", "p"].includes(c.get(a)?.type ?? ""));
+/** Something of theirs is simply free: nothing guards it (as in londonHints, not the center pawn taking toward the side). */
+const freeCapture = (c: Chess) =>
+  c.moves({ verbose: true }).some((m) => m.captured && c.attackers(m.to, "b").length === 0 && !(m.piece === "p" && m.from === "d4" && m.to === "c5"));
+
+interface Fit {
+  move: Move;
+  step: NamedStep;
+}
+
+/**
+ * The plan moves in this position: the steps that fit, are legal, and leave nothing
+ * newly hanging. `want` is the one the hint arrow shows; `all` are the ones that count
+ * as the plan (the order of two building moves is the player's choice).
+ *   • A step that takes something stands alone (it is the right way to take back).
+ *   • When something of theirs is free, or of ours is in danger and the step doesn't
+ *     help, or we are behind in material (take back first), there is no plan move:
+ *     the usual hints and the engine take over.
+ */
+function planMoves(chess: Chess, steps: NamedStep[]): { want: Fit | null; all: Fit[] } {
+  const none = { want: null, all: [] };
+  if (chess.turn() !== "w" || chess.inCheck()) return none;
+  const danger = dangerValue(chess);
+  const behind = material(chess, "w") < material(chess, "b");
+  const fits = steps.flatMap((step) => {
+    if (!step.when(chess)) return [];
+    const move = legalFrom(chess, step.from, step.to);
+    if (!move || !safe(chess, move)) return [];
+    if (danger > 0) {
+      const g = new Chess(chess.fen());
+      g.move(move.san);
+      if (dangerValue(g) >= danger) return [];
+    }
+    return [{ move, step }];
+  });
+  const taking = fits.find((f) => f.move.captured);
+  if (taking) return { want: taking, all: [taking] };
+  if (freeCapture(chess)) return none;
+  const all = behind ? fits.filter((f) => f.step.behind) : fits;
+  return { want: all[0] ?? null, all };
+}
+
+const urgentHints = londonHints([]);
+const same = (f: Fit, m: Move) => f.move.from === m.from && f.move.to === m.to;
+
+/** Hint arrows for a plan node: out of check first, then the plan step, then the usual (free things, chased or hanging pieces). */
+export const planHints =
+  (steps: NamedStep[]) =>
+  (chess: Chess): DrawableShape[] => {
+    if (chess.turn() !== "w" || chess.isGameOver()) return [];
+    const { want } = planMoves(chess, steps);
+    return want ? arrow(want.move) : urgentHints(chess);
+  };
+
+/**
+ * "Our plan" for a plan node: where steps fit, one of them (or, unless the step is the
+ * right way to take back, a move that gets out of real danger); anywhere else every
+ * sound move counts.
+ */
+export const isPlanMove =
+  (steps: NamedStep[]) =>
+  (before: Chess, after: Chess, moveSan: string): boolean => {
+    const m = verbose(before, moveSan);
+    if (!m) return false;
+    const { want, all } = planMoves(before, steps);
+    if (!want || all.some((f) => same(f, m))) return true;
+    return !want.move.captured && dangerValue(before) > 0 && dangerValue(after) < dangerValue(before);
+  };
+
+/** What a plan node praises besides its own steps. */
+export const PLAN_IDEAS: PraiseIdea[] = ["free", "recapture", "escape", "guard", "block", "castle"];
+const planFallback = londonPraise(PLAN_IDEAS);
+
+/** Praise for a plan node: the step's own line, else the usual praise. */
+export const planPraise =
+  (steps: NamedStep[]) =>
+  (before: Chess, after: Chess, moveSan: string): VoiceLine | null => {
+    const m = verbose(before, moveSan);
+    if (!m) return null;
+    const fit = planMoves(before, steps).all.find((f) => same(f, m));
+    return fit ? fit.step.line : planFallback(before, after, moveSan);
+  };
+
+/** Every line a plan node's praise can say, for its extraLines. */
+export const planLines = (steps: NamedStep[]): VoiceLine[] => [...new Set([...steps.flatMap((s) => (s.line ? [s.line] : [])), ...praiseLines(PLAN_IDEAS)])];
+
+/** 1.7: the bishop stepped back, or was taken there and the rook's pawn took back. */
+const steppedBack = (c: Chess) => has(c, "g3", "w", "b") || (has(c, "g3", "w", "p") && !has(c, "h2", "w", "p"));
+
+/**
+ * London 1.7: their bishop offers a trade, ours steps back; if they take, the rook's pawn
+ * takes back (the other pawn loses most of a pawn). Then the usual building, ending with
+ * the knight jump. No castling step: after the pawn takes back the rook wants its open file.
+ */
+export const STEP_BACK_STEPS: NamedStep[] = [
+  { from: "f4", to: "g3", line: LINES.stepBack, when: (c) => has(c, "f4", "w", "b") && has(c, "d6", "b", "b") && has(c, "h2", "w", "p") && has(c, "e3", "w", "p") },
+  { from: "h2", to: "g3", line: LINES.openRoad, when: (c) => c.get("g3")?.color === "b" },
+  { from: "c2", to: "c3", line: LINES.pyramid, when: (c) => steppedBack(c) && has(c, "c5", "b", "p") && pyramidReady(c) },
+  { from: "b1", to: "d2", line: LINES.knightBehind, when: steppedBack },
+  { from: "f1", to: "d3", line: null, when: (c) => steppedBack(c) && has(c, "d2", "w", "n") },
+  { from: "f3", to: "e5", line: LINES.outpost, when: (c) => steppedBack(c) && has(c, "d3", "w", "b") && has(c, "d2", "w", "n") && has(c, "d4", "w", "p") && empty(c, "e5") },
+];
+
+/**
+ * London 1.8: the knight jumps into the middle (pawn and bishop both guard it). If they
+ * trade knights the pawn takes back and chases their other knight off; with that guard
+ * gone the queen swings toward their king and the second knight follows.
+ */
+export const OUTPOST_STEPS: NamedStep[] = [
+  { from: "d4", to: "e5", line: LINES.pawnKick, when: (c) => has(c, "e5", "b", "n") && has(c, "f6", "b", "n") },
+  {
+    from: "f3",
+    to: "e5",
+    line: LINES.outpost,
+    when: (c) => empty(c, "e5") && has(c, "d4", "w", "p") && has(c, "f4", "w", "b") && has(c, "d2", "w", "n") && castled(c) && !chased(c, "f4") && !has(c, "c7", "b", "q"),
+  },
+  {
+    from: "d1",
+    to: "g4",
+    line: LINES.queenSwing,
+    // Not with their knight on e4: there the queen swing needs an only-move a few moves on.
+    when: (c) =>
+      has(c, "e5", "w", "p") && !has(c, "d4", "w", "p") && !has(c, "f6", "b", "n") && !has(c, "h5", "b", "n") && !has(c, "e4", "b", "n") && has(c, "d2", "w", "n") && has(c, "g8", "b", "k"),
+  },
+  {
+    from: "d2",
+    to: "f3",
+    line: LINES.joinAttack,
+    // Once they have answered the queen (king to the corner, or the pawn up). If they
+    // ignore her there is something stronger, and the engine's clue shows it.
+    when: (c) => has(c, "g4", "w", "q") && has(c, "e5", "w", "p") && (has(c, "h8", "b", "k") || has(c, "g6", "b", "p")),
+  },
+];
+
+/** 1.9's setup: pieces out, castled, the dark bishops traded off, their center pawn still there and not yet side by side with a second one. */
+const doorReady = (c: Chess) => has(c, "d3", "w", "b") && has(c, "d2", "w", "n") && has(c, "d4", "w", "p") && has(c, "d5", "b", "p") && !has(c, "e5", "b", "p") && has(c, "g1", "w", "k");
+
+/**
+ * London 1.9: the rook goes behind the door pawn, then the pawn pushes and opens the
+ * game. If they take the pawn the knight takes back; if they take the other pawn
+ * instead, the door pawn steps on and forks queen and knight.
+ */
+export const DOOR_STEPS: NamedStep[] = [
+  { from: "d2", to: "e4", line: LINES.knightBack, when: (c) => has(c, "e4", "b", "p") && has(c, "e1", "w", "r") },
+  { from: "e4", to: "e5", line: LINES.pawnFork, behind: true, when: (c) => has(c, "e4", "w", "p") && empty(c, "e5") && has(c, "d6", "b", "q") && has(c, "f6", "b", "n") },
+  { from: "f1", to: "e1", line: LINES.rookBehind, when: (c) => doorReady(c) && has(c, "e3", "w", "p") && empty(c, "e4") && !bishopHome(c) && !has(c, "f4", "w", "b") },
+  { from: "e3", to: "e4", line: LINES.openDoor, when: (c) => doorReady(c) && has(c, "e1", "w", "r") && empty(c, "e4") },
+];
+
+/** A plan node's own goal. */
+export type PlanGoal = "step-back" | "outpost" | "open-door";
+
+/**
+ * Star 2 for a plan node: the plan's key move was played at some point, and no
+ * material was lost doing it (1.7 also wants the little pieces out, as it starts early).
+ */
+export const planStructure =
+  (startFen: string, goal: PlanGoal) =>
+  (chess: Chess, history: string[]): MilestoneCheckResult => {
+    const white = replay(startFen, history).filter((m) => m.color === "w");
+    const own =
+      goal === "step-back"
+        ? white.some((m) => m.to === "g3" && ((m.piece === "b" && m.from === "f4") || (m.piece === "p" && m.from === "h2")))
+        : goal === "outpost"
+          ? white.some((m) => m.piece === "n" && m.to === "e5")
+          : white.some((m) => m.piece === "p" && m.from === "e3" && m.to === "e4");
+    const checks = [own, material(chess, "w") >= material(chess, "b")];
+    if (goal === "step-back") checks.push(minorsOut(chess) >= 3);
+    const done = checks.filter(Boolean).length;
+    return { achieved: done === checks.length, progressRatio: done / checks.length, celebrationShapes: [] };
+  };

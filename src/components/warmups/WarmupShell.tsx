@@ -56,7 +56,7 @@ export function WarmupShell(props: WarmupShellProps) {
 
   const data = Object.fromEntries(Object.entries(props.attrs ?? {}).map(([k, v]) => [`data-${k}`, String(v)]));
   return (
-    <div className="h-app flex flex-col landscape:flex-row gap-3 p-3" data-testid={props.testId ?? "warmup"} data-finished={props.finished ? "1" : "0"} data-score={props.score} {...data}>
+    <div className="h-app mx-auto landscape:max-w-[calc(100dvh+19.5rem)] flex flex-col landscape:flex-row gap-3 p-3" data-testid={props.testId ?? "warmup"} data-finished={props.finished ? "1" : "0"} data-score={props.score} {...data}>
       <div className="board-stage relative flex-1">
         <div className="board-box relative">
           <ClueSlot.Provider value={clueSlot}>{props.children}</ClueSlot.Provider>

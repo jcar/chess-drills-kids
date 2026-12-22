@@ -207,7 +207,7 @@ describe("queen raids: out of 1.4, taught in 1.6 (parent's decision, SPEC §12)"
     expect(raid.order).toBe(6);
     expect(raid.kind).toBe("tactics");
     expect(raid.order).toBeGreaterThan(node("london-boss-arena").order);
-    expect(london.nodes.at(-1)!.id).toBe(raid.id);
+    expect(london.nodes[london.nodes.indexOf(node("london-boss-arena")) + 1].id).toBe(raid.id);
   });
 
   it("1.6's bot is steered into both raids: its biggest bonus at each step is the raid move", () => {
@@ -241,3 +241,124 @@ describe("queen raids: out of 1.4, taught in 1.6 (parent's decision, SPEC §12)"
     expect(raid.evaluateStructure(new Chess(after(grabbed)), sanList(grabbed)).achieved).toBe(false);
   });
 });
+
+describe("what now? plans after the setup (1.7–1.9, SPEC §12 round 5)", () => {
+  const stepBack = node("step-back");
+  const outpost = node("knight-outpost");
+  const door = node("open-the-door");
+  const plans = [stepBack, outpost, door];
+  const hint = (n: OpeningNode, moves: string) => {
+    const g = new Chess(after(moves, n.startingFen));
+    return hintSan(g, n.guidedHintShapes!(new Chess(g.fen())));
+  };
+  const plan = (n: OpeningNode, moves: string, san: string) => n.isThemeMove!(...boards(moves, san, n.startingFen), san);
+  const praise = (n: OpeningNode, moves: string, san: string) => n.praise!(...boards(moves, san, n.startingFen), san);
+
+  it("come after everything else, start with the opponent to move, and have no habit nudges", () => {
+    expect(london.nodes.slice(-3)).toEqual(plans);
+    expect(plans.map((n) => n.order)).toEqual([7, 8, 9]);
+    for (const n of plans) {
+      expect(new Chess(n.startingFen).turn()).toBe("b");
+      expect(n.detectHabitTrap).toBeUndefined();
+    }
+  });
+
+  it("the hint arrows follow each blueprint from start to finish", () => {
+    for (const n of plans) {
+      const g = new Chess(n.startingFen);
+      for (const step of n.blueprintSteps) {
+        if (g.turn() === "w") expect(hintSan(g, n.guidedHintShapes!(new Chess(g.fen()))), `${n.id} before ${step.moveSan}`).toBe(step.moveSan);
+        g.move(step.moveSan);
+      }
+    }
+  });
+
+  it("the bot is steered hard along each blueprint (its shallow search would wander off)", () => {
+    for (const n of plans) {
+      const g = new Chess(n.startingFen);
+      for (const step of n.blueprintSteps) {
+        if (g.turn() === "b") expect(branchBonuses(n, g.fen())[step.moveSan], `${n.id} at ${g.fen()}`).toBeGreaterThanOrEqual(300);
+        g.move(step.moveSan);
+      }
+    }
+  });
+
+  it("1.7: step back, and take back with the rook's pawn, not the other one", () => {
+    expect(hint(stepBack, "Bd6")).toBe("Bg3");
+    expect(plan(stepBack, "Bd6", "Bg3")).toBe(true);
+    // The trade is a good move, but not this lesson's plan.
+    expect(plan(stepBack, "Bd6", "Bxd6")).toBe(false);
+    expect(hint(stepBack, "Bd6 Bg3 Bxg3")).toBe("hxg3");
+    expect(plan(stepBack, "Bd6 Bg3 Bxg3", "fxg3")).toBe(false);
+    expect(praise(stepBack, "Bd6", "Bg3")).toEqual(LINES.stepBack);
+    expect(praise(stepBack, "Bd6 Bg3 Bxg3", "hxg3")).toEqual(LINES.openRoad);
+    // No castling step: the rook wants its open file.
+    expect(hint(stepBack, "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 c5 c3 Nc6 Bd3 h6")).toBe("Ne5");
+    // The order of two building moves is the player's choice.
+    expect(plan(stepBack, "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 c5", "c3")).toBe(true);
+    expect(plan(stepBack, "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 c5", "Bd3")).toBe(true);
+    expect(plan(stepBack, "Bd6 Bg3 Bxg3 hxg3 O-O Nbd2 c5", "a3")).toBe(false);
+    // They didn't offer the trade: no step fits, so any sound move counts.
+    expect(plan(stepBack, "Be7", "Bd3")).toBe(true);
+    expect(plan(stepBack, "Be7", "h3")).toBe(true);
+  });
+
+  it("1.8: jump in, take back with the pawn, swing the queen, bring the other knight", () => {
+    expect(plan(outpost, "Bb7", "Ne5")).toBe(true);
+    expect(plan(outpost, "Bb7", "Re1")).toBe(false);
+    expect(praise(outpost, "Bb7", "Ne5")).toEqual(LINES.outpost);
+    expect(plan(outpost, "Bb7 Ne5 Nxe5", "Bxe5")).toBe(false);
+    expect(praise(outpost, "Bb7 Ne5 Nxe5", "dxe5")).toEqual(LINES.pawnKick);
+    expect(praise(outpost, "Bb7 Ne5 Nxe5 dxe5 Nd7", "Qg4")).toEqual(LINES.queenSwing);
+    expect(praise(outpost, "Bb7 Ne5 Nxe5 dxe5 Nd7 Qg4 Kh8", "Nf3")).toEqual(LINES.joinAttack);
+    // They don't trade: no step (a queen step loses a piece against …Qc7), any sound move counts.
+    expect(hint(outpost, "Bb7 Ne5 Rc8")).toBeNull();
+    expect(plan(outpost, "Bb7 Ne5 Rc8", "Qf3")).toBe(true);
+    expect(plan(outpost, "Bb7 Ne5 Rc8", "Re1")).toBe(true);
+    // Their knight chases the bishop first: the bishop's little house, not the jump.
+    expect(hint(outpost, "Nh5")).toBe("Bh2");
+    // The second knight follows only once they have answered the queen.
+    expect(hint(outpost, "Bb7 Ne5 Nxe5 dxe5 Nd7 Qg4 g6")).toBe("Nf3");
+    expect(hint(outpost, "Bb7 Ne5 Nxe5 dxe5 Nd7 Qg4 f5")).not.toBe("Nf3");
+    expect(hint(outpost, "Bb7 Ne5 Nxe5 dxe5 Nd7 Qg4 a5")).toBeNull();
+    // A pawn chases the bishop: it moves first, and that counts as the plan.
+    expect(hint(outpost, "Bb7 Ne5 Nxe5 dxe5 Nd7 Qg4 Kh8 Nf3 c4")).toMatch(/^B/);
+    expect(plan(outpost, "Bb7 Ne5 Nxe5 dxe5 Nd7 Qg4 Kh8 Nf3 c4", "Bc2")).toBe(true);
+    // Their knight jumps forward instead: no queen arrow (it needs an only-move later).
+    expect(hint(outpost, "Bb7 Ne5 Nxe5 dxe5 Ne4")).not.toBe("Qg4");
+    // They take the center pawn first: take back before any jumping.
+    expect(hint(outpost, "cxd4")).toBe("exd4");
+    expect(plan(outpost, "cxd4", "exd4")).toBe(true);
+  });
+
+  it("1.9: rook behind the pawn, push, and the right way to take back", () => {
+    expect(praise(door, "b6", "Re1")).toEqual(LINES.rookBehind);
+    expect(praise(door, "b6 Re1 Bb7", "e4")).toEqual(LINES.openDoor);
+    expect(plan(door, "b6", "e4")).toBe(false);
+    expect(praise(door, "b6 Re1 Bb7 e4 dxe4", "Nxe4")).toEqual(LINES.knightBack);
+    expect(plan(door, "b6 Re1 Bb7 e4 dxe4", "Bxe4")).toBe(false);
+    expect(praise(door, "b6 Re1 Bb7 e4 cxd4", "e5")).toEqual(LINES.pawnFork);
+    // Their own break first: the push would be a mistake, so the steps stand down.
+    expect(hint(door, "e5")).not.toBe("Re1");
+    expect(plan(door, "e5", "dxe5")).toBe(true);
+    // They take the center pawn before the push: take back first.
+    expect(hint(door, "b6 Re1 cxd4")).toBe("exd4");
+    // A free piece comes before the plan.
+    expect(hint(door, "b6 Re1 Ba6")).toBe("Bxa6");
+  });
+
+  it("goals: the key move played and no material lost", () => {
+    for (const n of plans) {
+      const sans = n.blueprintSteps.map((s) => s.moveSan);
+      expect(n.evaluateStructure(new Chess(n.startingFen), []).achieved, n.id).toBe(false);
+      expect(n.evaluateStructure(new Chess(after(sans.join(" "), n.startingFen)), sans).achieved, n.id).toBe(true);
+    }
+    // The trade instead of the step back: sound, but not this lesson's goal.
+    const traded = "Bd6 Bxd6 Qxd6 Nbd2 O-O Bd3";
+    expect(stepBack.evaluateStructure(new Chess(after(traded, stepBack.startingFen)), sanList(traded)).achieved).toBe(false);
+    // Jumped in but dropped the knight for nothing.
+    const lost = "Bb7 Ne5 Nxe5 a3";
+    expect(outpost.evaluateStructure(new Chess(after(lost, outpost.startingFen)), sanList(lost)).achieved).toBe(false);
+  });
+});
+

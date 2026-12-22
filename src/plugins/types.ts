@@ -125,9 +125,8 @@ export interface PluginAssets {
 export interface OpeningPlugin {
   id: string;
   order: number;
+  /** The opening's real name, as chess books have it: "London System", "Caro-Kann Defense". */
   title: string;
-  /** The opening's name in chess books, e.g. "London System". Shown beside the title at levels with notation. */
-  bookName?: string;
   subtitle: string;
   repertoireSlot: "white-main" | "black-vs-e4" | "black-vs-d4" | "bonus";
   playerColor: PlayerColor;
