@@ -1,7 +1,10 @@
 // The coach's voice. Every line has a recorded clip (public/voice/<key>.m4a,
 // made by scripts/assets) and `npm run validate` fails if one is missing.
-// The browser's built-in voice is a last resort only: when a clip is missing
-// (dev, before recording) or fails to load. A new speak() cuts off the old one.
+// The coach only ever speaks in that recorded voice: the device's built-in
+// voice is never used. If a clip will not play (the tablet took the sound away,
+// a file failed to load) it is tried once more, and then the line passes in
+// silence for as long as it would have taken, with its caption and arrows; the
+// next tap unlocks sound again. A new speak() cuts off the old one.
 
 import { useSyncExternalStore } from "react";
 import recorded from "../generated/voice.json";
@@ -68,33 +71,71 @@ export function useCaption(): VoiceLine | null {
 
 const audio = () => (player ??= new Audio());
 
-function playClip(key: string): Promise<boolean> {
+const clipPath = (key: string) => `${import.meta.env.BASE_URL}voice/${key}.m4a`;
+
+// Clips are fetched whole and played from memory. Safari asks for media in byte
+// ranges, which an offline cache answers badly; a whole file in memory always plays.
+const loaded = new Map<string, string>();
+const MAX_LOADED = 80;
+async function clipSource(key: string): Promise<string> {
+  const have = loaded.get(key);
+  if (have) return have;
+  try {
+    const res = await fetch(clipPath(key));
+    if (!res.ok) return clipPath(key);
+    const bytes = await res.blob();
+    const url = URL.createObjectURL(new Blob([bytes], { type: "audio/mp4" }));
+    if (loaded.size >= MAX_LOADED) {
+      const [oldKey, oldUrl] = loaded.entries().next().value!;
+      loaded.delete(oldKey);
+      URL.revokeObjectURL(oldUrl);
+    }
+    loaded.set(key, url);
+    return url;
+  } catch {
+    return clipPath(key);
+  }
+}
+
+/** Ends the wait of the clip that is playing (a newer speak() or a stop took over). */
+let cancelClip: (() => void) | null = null;
+/** Sound has to be unlocked by a tap again (a clip would not start). */
+let needsUnlock = false;
+
+/** Longest any one line may hold the lesson up, even if the tablet never says it ended. */
+const CLIP_TIMEOUT_MS = 20_000;
+
+/** Play one clip. True when it played to the end; false when it would not play or was cut off. */
+async function playClip(key: string, gen: number, direct = false): Promise<boolean> {
+  const src = direct ? clipPath(key) : await clipSource(key);
+  if (gen !== generation) return false;
   return new Promise((resolve) => {
     const a = audio();
+    let done = false;
     const finish = (ok: boolean) => {
-      a.onended = a.onerror = null;
+      if (done) return;
+      done = true;
+      a.removeEventListener("ended", onEnded);
+      a.removeEventListener("error", onError);
+      clearTimeout(timer);
+      if (cancelClip === cancel) cancelClip = null;
       resolve(ok);
     };
-    a.onended = () => finish(true);
-    a.onerror = () => finish(false);
-    a.src = `${import.meta.env.BASE_URL}voice/${key}.m4a`;
+    const onEnded = () => finish(true);
+    const onError = () => finish(false);
+    const cancel = () => finish(false);
+    // Some tablets never report the end: don't hold the lesson up for it.
+    const timer = setTimeout(() => finish(true), CLIP_TIMEOUT_MS);
+    a.addEventListener("ended", onEnded);
+    a.addEventListener("error", onError);
+    cancelClip = cancel;
+    a.src = src;
     a.play().catch(() => finish(false));
   });
 }
 
-function browserSay(text: string): Promise<void> {
-  return new Promise((resolve) => {
-    const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
-    if (!synth) return resolve();
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 0.95;
-    u.onend = u.onerror = () => resolve();
-    synth.speak(u);
-    // iOS sometimes never fires onend.
-    setTimeout(resolve, 600 + text.split(" ").length * 450);
-  });
-}
+/** How long a line takes to read or hear, for when it passes without sound. */
+const readingTime = (text: string) => 400 + text.split(" ").length * 280;
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -110,7 +151,7 @@ export async function speak(lines: VoiceLine | VoiceLine[] | null | undefined): 
     for (const line of list) {
       if (gen !== generation) return;
       setCaption(line);
-      await pause(400 + line.voiceText.split(" ").length * 280);
+      await pause(readingTime(line.voiceText));
     }
     return;
   }
@@ -121,9 +162,19 @@ export async function speak(lines: VoiceLine | VoiceLine[] | null | undefined): 
     const text = spokenText(line.voiceText);
     const key = voiceKey(text);
     let ok = false;
-    if (RECORDED.has(key)) ok = await playClip(key);
-    else if (import.meta.env.DEV) console.warn(`[voice] no clip yet for ${line.voiceId}: "${text}"`);
-    if (!ok && gen === generation) await browserSay(text);
+    if (RECORDED.has(key)) {
+      ok = await playClip(key, gen);
+      // Once more, straight from the file, before giving up on this line.
+      if (!ok && gen === generation) {
+        await pause(200);
+        if (gen === generation) ok = await playClip(key, gen, true);
+      }
+    } else if (import.meta.env.DEV) console.warn(`[voice] no clip yet for ${line.voiceId}: "${text}"`);
+    if (!ok && gen === generation) {
+      // Never the device's own voice: the line passes in silence, with its caption.
+      if (RECORDED.has(key)) needsUnlock = true;
+      await pause(readingTime(text));
+    }
   }
   if (gen === generation) setTalking(false);
 }
@@ -133,8 +184,8 @@ export function replayLast(): void {
 }
 
 function stopNow() {
+  cancelClip?.();
   player?.pause();
-  if (typeof window !== "undefined") window.speechSynthesis?.cancel();
 }
 
 export function stopSpeaking(): void {
@@ -144,19 +195,24 @@ export function stopSpeaking(): void {
 }
 
 let primed = false;
-/** iOS only lets sound start inside a tap: unlock the player on the first tap. */
+let unlocked = false;
+/**
+ * iOS only lets sound start inside a tap: unlock the player on the first tap, and again
+ * on the next tap whenever a clip would not start (the tablet can take sound away while
+ * the app is in the background).
+ */
 export function primeAudioOnFirstTap(): void {
   if (primed || typeof window === "undefined") return;
   primed = true;
-  window.addEventListener(
-    "pointerdown",
-    () => {
-      const a = audio();
-      a.src = SILENCE;
-      a.play().catch(() => {});
-    },
-    { once: true },
-  );
+  window.addEventListener("pointerdown", () => {
+    // Nothing to do once sound works; and never cut into a clip that is in the player.
+    if ((unlocked && !needsUnlock) || cancelClip) return;
+    unlocked = true;
+    needsUnlock = false;
+    const a = audio();
+    a.src = SILENCE;
+    a.play().catch(() => {});
+  });
 }
 
 const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";

@@ -34,6 +34,10 @@ const LESSONS = [
   { title: "The Bishop Waits", keys: ["e6"], both: false },
   { title: "Swap in the Middle", keys: ["cxd5"], both: false },
   { title: "They Push Past", keys: ["e5", "b6"], both: false },
+  { title: "The Bishop Comes Early", keys: ["e6"], both: false },
+  // The two "what now?" lessons start from a built setup, with White to move.
+  { title: "Knight to the Middle", keys: ["Ne4"], both: false },
+  { title: "The Helper Strikes", keys: ["c5"], both: false },
 ];
 
 async function state(page: Page) {

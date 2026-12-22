@@ -24,18 +24,28 @@
 //     center pawn after …e6 or …c6, swap it (exd5): equal and simple.
 
 import type { BlueprintStep, DrawableShape, OpeningNode, OpeningPlugin, VoiceLine } from "../../types.ts";
-import { START_FEN, after } from "../../../chess/position.ts";
+import { Chess } from "chess.js";
+import { START_FEN, after, epd } from "../../../chess/position.ts";
 import { assets } from "./assets.ts";
 import {
   ARROW_PLAN,
   BIG_CENTER_PLAN,
+  BREAK_STEPS,
   GUARD_PLAN,
   KICK_PLAN,
   LINES,
+  PIN_STEPS,
+  PLAN_LINES,
+  TOUR_STEPS,
   guardFirst,
+  isPlanMove,
   italianHints,
   italianPraise,
   italianStructure,
+  planHints,
+  planLines,
+  planPraise,
+  planStructure,
   praiseLines,
   themeMoves,
   type PraiseIdea,
@@ -433,6 +443,287 @@ const arrowBossArena: OpeningNode = {
   extraLines: [LINES.guardFirst, ...praiseLines(BOSS_IDEAS)],
 };
 
+// --- 3.7–3.9: what now? ------------------------------------------------------------------
+// Three lessons for after the house is built (SPEC §12, round 6). Each starts from a
+// position the earlier lessons reach, with the opponent to move, and teaches one plan.
+// The real-games tree stops at castling, so the bot plays these from the engine; its
+// shallow search spreads over many moves, so the branch bonuses are large: they keep it
+// on replies the plan was engine-checked against (measured: 99% of its replies when it
+// isn't leaving a piece hanging on purpose). What sub-1000 players do around the setup
+// (same tree, the lines without early castling): after d3, …d6 and c3 the pin …Bg4 is
+// the most common move (32%); after h3 it is …O-O 39%, …Be6 18%, …h6 14%, …a6 7%,
+// …Na5 3%.
+
+/**
+ * Bias entries for every order in which they can play the `quiet` replies while we play
+ * `plan` (from `start`, after `prefix`): at each point the quiet replies not yet played
+ * get a big bonus, `always` is added wherever its move is legal, and `atEnd` once the
+ * plan has been played. One entry per position (the bot reads the first that matches).
+ */
+function quietOrders(start: string, prefix: string, plan: string[], quiet: string[], always: Record<string, number>, atEnd: Record<string, number> = {}): NonNullable<OpeningNode["opponentBranchBiases"]> {
+  const out: NonNullable<OpeningNode["opponentBranchBiases"]> = [];
+  const seen = new Set<string>();
+  const walk = (moves: string[], left: string[], step: number) => {
+    const at = moves.join(" ");
+    const fen = after(at, start);
+    const done = step === plan.length;
+    if (!seen.has(epd(fen))) {
+      seen.add(epd(fen));
+      const legal = new Set(new Chess(fen).moves());
+      const bonuses = { ...always, ...(done ? atEnd : {}), ...Object.fromEntries(left.map((q) => [q, 600])) };
+      out.push({ at, bonusesCp: Object.fromEntries(Object.entries(bonuses).filter(([san]) => legal.has(san))) });
+    }
+    if (!done) for (const q of left) walk([...moves, q, plan[step]], left.filter((x) => x !== q), step + 1);
+  };
+  walk(prefix.split(" ").filter(Boolean), quiet, 0);
+  return out;
+}
+
+// --- 3.7 Knight Tour -------------------------------------------------------------------
+// Starts where the boss lesson's blueprint ends (the house, their bishop tucked away and
+// ours stepped back), Black to move. Engine findings (depth 14):
+//  • The rook slide, the knight back and the knight up are each within 30 cp of the best
+//    move against …h6, …Re8 and …Be6 in every order, and against …Bd7 and …Rb8.
+//  • …Bxb3: the pawn takes back (within 15 cp). The queen is fine too, but then her next
+//    job is a pawn grab the tour would skip (−80), so only the pawn is the plan.
+//  • …Na5: the bishop hides on c2 (the best move). After that a center break beats the
+//    tour (the tour loses 50–120 in some lines), so the steps stop and any sound move is
+//    fine; the bot is steered away from it.
+//  • …Qe7 and …Kh8 make the break or a knight jump stronger than the tour (−46 to −85):
+//    the bot is steered away. …Nh5 allows a knight trick on their center pawn (+0.9) and
+//    …d5 wants taking (the tour moves lose 40–160): the steps wait in both.
+//  • Starting a move earlier, with the bishop still on its first square, was tried and
+//    dropped: there …Na5 and …Be6 make stepping back lose up to 47–74.
+
+const TOUR_START = after("e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 O-O c3 d6 h3 a6 Nbd2 Ba7 Bb3");
+const TOUR_DRILLS: Drill[] = [
+  ["h6", "Re1"],
+  ["Re8", "Re1"],
+  ["h6 Re1 Re8", "Nf1"],
+  ["h6 Re1 Re8 Nf1 Be6", "Ng3"],
+  ["Be6 Re1 Bxb3", "axb3"],
+  ["Na5", "Bc2"],
+];
+
+const knightTour: OpeningNode = {
+  id: "italian-game.knight-tour",
+  order: 7,
+  title: "Knight Tour",
+  bookName: "Giuoco Pianissimo: Re1 and Nbd2–f1–g3",
+  shortLabel: "Tour",
+  kind: "concept",
+  startingFen: TOUR_START,
+  blueprintSteps: blueprint(
+    "h6 Re1 Re8 Nf1 Be6 Ng3",
+    {
+      0: [v("tour.bp.start", "Your house is built. Now your sleepy knight goes on a trip!"), [{ orig: "d2", brush: "gold" }]],
+      1: [PLAN_LINES.rookOver, [...arrow("f1", "e1", "gold"), ...arrow("e1", "e4")]],
+      3: [PLAN_LINES.knightBack, arrow("d2", "f1", "gold")],
+      5: [PLAN_LINES.knightArrives, [...arrow("f1", "g3", "gold"), ...arrow("g3", "f5", "sapphire"), ...arrow("g3", "h5", "sapphire")]],
+    },
+    TOUR_START,
+  ),
+  blueprintOutro: v("tour.outro", "Rook over, knight back, knight up. Your sleepy knight joined the attack!"),
+  guidedPrompt: v("tour.guided", "Your turn! Slide the rook over, then take your knight on its trip."),
+  recallPrompt: v("tour.recall", "No hints now. Take your knight on its trip!"),
+  stageMoves: { guided: 3, recall: 3 },
+  opponentBranchBiases: quietOrders(TOUR_START, "", ["Re1", "Nf1", "Ng3"], ["h6", "Re8", "Be6"], { Bd7: 250, Na5: -600, Qe7: -500, Kh8: -500, Nh5: -600, Nh7: -300, Ne7: -300, d5: -300 }),
+  isThemeMove: isPlanMove(TOUR_STEPS),
+  evaluateStructure: planStructure(TOUR_START, "tour"),
+  praise: planPraise(TOUR_STEPS),
+  bossMoves: 10,
+  reviewDrills: TOUR_DRILLS.map(([pos]) => pos),
+  guidedHintShapes: planHints(TOUR_STEPS),
+  bossPersonas: ["club-starter", "scholastic", "tournament-challenger"],
+  engineCheckedLines: [
+    // Their quiet replies in every order (the bot is steered to these), then other replies.
+    "h6 Re1 Re8 Nf1 Be6 Ng3",
+    "h6 Re1 Be6 Nf1 Re8 Ng3",
+    "Re8 Re1 h6 Nf1 Be6 Ng3",
+    "Re8 Re1 Be6 Nf1 h6 Ng3",
+    "Be6 Re1 h6 Nf1 Re8 Ng3",
+    "Be6 Re1 Re8 Nf1 h6 Ng3",
+    "Bd7 Re1 h6 Nf1 Re8 Ng3",
+    "Rb8 Re1 h6 Nf1 Be6 Ng3",
+    "Be6 Re1 Bxb3 axb3 h6 Nf1 Re8 Ng3",
+    "h6 Re1 Na5 Bc2",
+    ...drillLines(TOUR_DRILLS),
+  ],
+  extraLines: planLines(TOUR_STEPS),
+};
+
+// --- 3.8 Break the Pin -----------------------------------------------------------------
+// Starts one move before the little step (1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.O-O Nf6 5.d3 d6
+// 6.c3, a position 3.1 reaches), Black to move: …Bg4 is the most common move here in
+// sub-1000 games. Engine findings (depth 14):
+//  • …Bg4: the little pawn step is within 8 cp of the best move.
+//  • …Bxf3: the queen takes back (+0.8); the pawn by the king loses two pawns' worth.
+//    With the other knight already behind, that knight takes (the queen is within 21–44).
+//    After the trade the tour is too slow (the rook slide loses 51–66): no step there.
+//  • …Bh5: the other knight, the rook slide, the knight back and the knight kick are each
+//    within 30 cp against …O-O, …h6 and …a6 in every order, and against …Qd7. If they
+//    castle long a pawn storm is better (−47): the steps stop.
+//  • …Be6: trading bishops is best or within 13 cp; stepping back loses 16–36 and the
+//    tour after it 50–95. So: trade, bring the knight out, and that is all.
+//  • Without the pin (another first reply) a center push is often best (the little step
+//    loses 74 against …Qd7): no step, any sound move is fine.
+//  • Chasing the bishop with the pawns in front of the king is sharp: not taught.
+
+const PIN_START = after("e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 d6 c3");
+const PIN_DRILLS: Drill[] = [
+  ["Bg4", "h3"],
+  ["Bg4 h3 Bh5", "Nbd2"],
+  ["Bg4 h3 Bxf3", "Qxf3"],
+  ["Bg4 h3 Be6", "Bxe6"],
+  ["Bg4 h3 Bh5 Nbd2 O-O", "Re1"],
+  ["Bg4 h3 Bh5 Nbd2 O-O Re1 h6", "Nf1"],
+  ["Bg4 h3 Bh5 Nbd2 O-O Re1 h6 Nf1 a6", "Ng3"],
+  ["Bg4 h3 Bh5 Nbd2 O-O Re1 h6 Nf1 a6 Ng3 Bxf3", "Qxf3"],
+];
+
+const breakThePin: OpeningNode = {
+  id: "italian-game.break-the-pin",
+  order: 8,
+  title: "Break the Pin",
+  bookName: "The …Bg4 pin: h3, Nbd2, Re1 and Nf1–g3",
+  shortLabel: "Pin",
+  kind: "concept",
+  startingFen: PIN_START,
+  blueprintSteps: blueprint(
+    "Bg4 h3 Bh5 Nbd2 O-O Re1 h6 Nf1 a6 Ng3 Bxf3 Qxf3",
+    {
+      0: [v("pin.bp.bg4", "Their bishop pins your knight. If it moves, your queen is lost!"), [...arrow("g4", "f3", "crimson"), ...arrow("f3", "d1", "crimson")]],
+      1: [PLAN_LINES.askBishop, arrow("h2", "h3", "gold")],
+      2: [v("pin.bp.bh5", "The bishop backs up, but it keeps the pin."), arrow("h5", "f3", "crimson")],
+      3: [PLAN_LINES.backUp, [...arrow("b1", "d2", "gold"), ...arrow("d2", "f3")]],
+      5: [PLAN_LINES.rookOver, arrow("f1", "e1")],
+      7: [PLAN_LINES.knightBack, arrow("d2", "f1")],
+      9: [PLAN_LINES.kickBishop, [...arrow("f1", "g3", "gold"), ...arrow("g3", "h5", "crimson")]],
+      10: [v("pin.bp.bxf3", "They trade the bishop for your knight.")],
+      11: [PLAN_LINES.queenBack, [...arrow("d1", "f3", "gold"), { orig: "g2", brush: "emerald" }]],
+    },
+    PIN_START,
+  ),
+  blueprintOutro: v("pin.outro", "Pinned knight? Ask with a pawn, then bring your other knight around!"),
+  guidedPrompt: v("pin.guided", "Your turn! Ask the bishop with your little pawn, then bring help."),
+  recallPrompt: v("pin.recall", "No hints now. Break that pin!"),
+  stageMoves: { guided: 5, recall: 5 },
+  opponentBranchBiases: [
+    { at: "", bonusesCp: { Bg4: 1000 } },
+    { at: "Bg4 h3", bonusesCp: { Bh5: 700, Bxf3: 600, Be6: 500, h5: -600 } },
+    ...quietOrders(PIN_START, "Bg4 h3 Bh5 Nbd2", ["Re1", "Nf1", "Ng3"], ["O-O", "h6", "a6"], { g5: -600, Qd7: -300, Na5: -300 }, { Bg6: 600, Bxf3: 600 }),
+  ],
+  isThemeMove: isPlanMove(PIN_STEPS),
+  evaluateStructure: planStructure(PIN_START, "pin"),
+  praise: planPraise(PIN_STEPS),
+  bossMoves: 10,
+  reviewDrills: PIN_DRILLS.map(([pos]) => pos),
+  guidedHintShapes: planHints(PIN_STEPS),
+  bossPersonas: ["club-starter", "scholastic", "tournament-challenger"],
+  engineCheckedLines: [
+    "Bg4 h3 Bh5 Nbd2 O-O Re1 h6 Nf1 a6 Ng3 Bxf3 Qxf3",
+    // Their quiet replies in every order (the bot is steered to these), then other replies.
+    "Bg4 h3 Bh5 Nbd2 O-O Re1 a6 Nf1 h6 Ng3",
+    "Bg4 h3 Bh5 Nbd2 h6 Re1 O-O Nf1 a6 Ng3",
+    "Bg4 h3 Bh5 Nbd2 h6 Re1 a6 Nf1 O-O Ng3",
+    "Bg4 h3 Bh5 Nbd2 a6 Re1 O-O Nf1 h6 Ng3",
+    "Bg4 h3 Bh5 Nbd2 a6 Re1 h6 Nf1 O-O Ng3",
+    "Bg4 h3 Bh5 Nbd2 Qd7 Re1 O-O Nf1 h6 Ng3",
+    "Bg4 h3 Bh5 Nbd2 O-O Re1 Bxf3 Nxf3",
+    "Bg4 h3 Be6 Bxe6 fxe6 Nbd2",
+    "Bg4 h3 h5 hxg4",
+    ...drillLines(PIN_DRILLS),
+  ],
+  extraLines: planLines(PIN_STEPS),
+};
+
+// --- 3.9 Center Break ------------------------------------------------------------------
+// Starts where the knight tour ended (3.7's blueprint), Black to move. Engine findings
+// (depth 14):
+//  • Before the tour the break just loses a pawn (the knight in front of the queen leaves
+//    the pawn one guard short, −1.2): that is why it comes last.
+//  • Here it is the best move or close against …Rb8 (−13), …Bd7, …Nh7, …b5 (best), …Qe7
+//    (−24) and …Qd7 (−31 at depth 14, −8 at depth 16), and after …Bxb3 axb3 (−6 to −26).
+//    Against …Na5 it loses 57 and against …Bb6 47: no step there, and the bot is steered
+//    away from both.
+//  • …exd4: the helper pawn takes back (the knight loses 53). …Bxb3: the pawn takes back
+//    (after the break the queen taking loses 65–90; before it the pawn is within 14–24).
+//  • If they leave bishop and knight in front of the pawn, it steps on and forks them (+5).
+//  • …d5 after the pawns are traded: push past (+0.8 to +1.2; taking loses 117). Not with
+//    their queen on the pawn's file (−473): no step there. …d5 before the trade: take it.
+
+const BREAK_START = after("h6 Re1 Re8 Nf1 Be6 Ng3", TOUR_START);
+const BREAK_DRILLS: Drill[] = [
+  ["Rb8", "d4"],
+  ["Bd7", "d4"],
+  ["Bxb3", "axb3"],
+  ["Rb8 d4 exd4", "cxd4"],
+  ["Rb8 d4 Bxb3", "axb3"],
+  ["Rb8 d4 b5", "d5"],
+  ["Rb8 d4 exd4 cxd4 d5", "e5"],
+];
+
+const centerBreak: OpeningNode = {
+  id: "italian-game.center-break",
+  order: 9,
+  title: "Center Break",
+  bookName: "The d3–d4 break after Re1, Nf1–g3 and Bb3",
+  shortLabel: "Break",
+  kind: "concept",
+  startingFen: BREAK_START,
+  blueprintSteps: blueprint(
+    "Rb8 d4 Bxb3 axb3 exd4 cxd4 d5 e5",
+    {
+      0: [v("break.bp.start", "Knight tour done, rook ready. Time to open the middle!"), [{ orig: "d3", brush: "gold" }]],
+      1: [PLAN_LINES.centerBreak, [...arrow("d3", "d4", "gold"), ...arrow("c3", "d4"), ...arrow("d1", "d4")]],
+      2: [v("break.bp.bxb3", "They trade bishops first.")],
+      3: [PLAN_LINES.pawnBack, [...arrow("a2", "b3", "gold"), ...arrow("d1", "d4")]],
+      4: [v("break.bp.exd4", "Now they take your pawn.")],
+      5: [PLAN_LINES.helperTakes, [...arrow("c3", "d4", "gold"), { orig: "e4", brush: "gold" }]],
+      6: [v("break.bp.d5", "Their pawn pokes your new center."), arrow("d5", "e4", "crimson")],
+      7: [LINES.pushPast, [...arrow("e4", "e5", "gold"), ...arrow("e5", "f6", "crimson")]],
+    },
+    BREAK_START,
+  ),
+  blueprintOutro: v("break.outro", "Pieces ready first, then push. A center break opens the board for you!"),
+  guidedPrompt: v("break.guided", "Your turn! Everything is ready. Push the pawn in the middle!"),
+  recallPrompt: v("break.recall", "No hints now. Break open the middle!"),
+  stageMoves: { guided: 4, recall: 4 },
+  opponentBranchBiases: [
+    { at: "", bonusesCp: { Rb8: 600, Bxb3: 600, Qd7: 500, Nh7: 300, Bd7: 300, d5: -600, Na5: -600, Bb6: -600, Nh5: -600, Ne7: -300 } },
+    { at: "Qd7 d4", bonusesCp: { exd4: 600, Bxb3: 600 } },
+    { at: "Rb8 d4", bonusesCp: { exd4: 600, Bxb3: 600 } },
+    { at: "Bxb3 axb3", bonusesCp: { Qd7: 600, Rb8: 500, d5: -600, Ne7: -300 } },
+    { at: "Bxb3 axb3 Qd7 d4", bonusesCp: { exd4: 700 } },
+    { at: "Bxb3 axb3 Rb8 d4", bonusesCp: { exd4: 700 } },
+    { at: "Qd7 d4 exd4 cxd4", bonusesCp: { Bxb3: 600, d5: 600 } },
+    { at: "Rb8 d4 exd4 cxd4", bonusesCp: { Bxb3: 600, d5: 600 } },
+    { at: "Qd7 d4 exd4 cxd4 Bxb3 axb3", bonusesCp: { d5: 700 } },
+    { at: "Rb8 d4 exd4 cxd4 Bxb3 axb3", bonusesCp: { d5: 700 } },
+  ],
+  isThemeMove: isPlanMove(BREAK_STEPS),
+  evaluateStructure: planStructure(BREAK_START, "break"),
+  praise: planPraise(BREAK_STEPS),
+  bossMoves: 10,
+  reviewDrills: BREAK_DRILLS.map(([pos]) => pos),
+  guidedHintShapes: planHints(BREAK_STEPS),
+  bossPersonas: ["club-starter", "scholastic", "tournament-challenger"],
+  engineCheckedLines: [
+    "Rb8 d4 Bxb3 axb3 exd4 cxd4 d5 e5",
+    "Rb8 d4 exd4 cxd4 Bxb3 axb3 d5 e5",
+    "Bxb3 axb3 Qd7 d4 exd4 cxd4 d5 e5",
+    "Bxb3 axb3 Rb8 d4 exd4 cxd4 d5 e5",
+    "Qd7 d4 exd4 cxd4 d5 e5",
+    "Qd7 d4 Bxb3 axb3 exd4 cxd4 d5 e5",
+    "Qd7 d4 Rad8 d5",
+    "Qd7 d4 d5 exd5",
+    "Rb8 d4 d5 exd5",
+    "Nh7 d4",
+    ...drillLines(BREAK_DRILLS),
+  ],
+  extraLines: planLines(BREAK_STEPS),
+};
+
 /** Review drills by node id (for tests). */
 export const DRILLS: Record<string, Drill[]> = {
   [aimTheArrow.id]: AIM_DRILLS,
@@ -441,6 +732,9 @@ export const DRILLS: Record<string, Drill[]> = {
   [bigCenter.id]: BIG_DRILLS,
   [weakSpotTricks.id]: TRICK_DRILLS,
   [arrowBossArena.id]: BOSS_DRILLS,
+  [knightTour.id]: TOUR_DRILLS,
+  [breakThePin.id]: PIN_DRILLS,
+  [centerBreak.id]: BREAK_DRILLS,
 };
 
 const plugin: OpeningPlugin = {
@@ -458,7 +752,7 @@ const plugin: OpeningPlugin = {
   // The dream setup: center pawn, knight, arrow bishop, castle, d3 and c3, the little step, the last knight.
   recipe: "e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 d6 c3 O-O h3 a6 Nbd2",
   assets,
-  nodes: [aimTheArrow, guardTheCenter, kickTheQueen, bigCenter, weakSpotTricks, arrowBossArena],
+  nodes: [aimTheArrow, guardTheCenter, kickTheQueen, bigCenter, weakSpotTricks, arrowBossArena, knightTour, breakThePin, centerBreak],
 };
 
 export default plugin;

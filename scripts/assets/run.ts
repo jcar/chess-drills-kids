@@ -1,6 +1,7 @@
 // Generate missing assets. Adapted from ../chess-club/scripts/assets/run.ts.
 //   npm run assets -- --dry            what would be generated, and the cost
 //   npm run assets -- --only=line/     only ids starting with a prefix
+//                                      (the old auditions, sample/ and mascot-sample/, are made only this way)
 //   npm run assets -- --max=10         refuse a run estimated above $10 (default 10)
 //   npm run assets -- --check          check the pinned models exist for this key
 //   npm run assets -- --limit=5        only the first few (a pilot)
@@ -113,6 +114,9 @@ function sameWords(heard: string, want: string): boolean {
   return dp[h.length][w.length] >= w.length - Math.max(1, Math.floor(w.length / 10));
 }
 
+/** Ids of the one-time auditions: `--only=sample/` or `--only=mascot-sample/` makes them again. */
+const AUDITION = /^(sample|mascot-sample)\//;
+
 async function main() {
   if ("check" in args) {
     const have = new Set(await listModels());
@@ -124,6 +128,8 @@ async function main() {
   const all = await buildManifest();
   const todo = all
     .filter((a) => !only || a.id.startsWith(only))
+    // Auditions (voice and mascot samples) were a one-time choice: made only when asked for by name.
+    .filter((a) => !AUDITION.test(a.id) || (only !== undefined && AUDITION.test(only)))
     .flatMap(jobs)
     .filter((j) => !cached(j))
     .slice(0, limit);

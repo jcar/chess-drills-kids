@@ -44,6 +44,19 @@ describe("classify (decision table)", () => {
     expect(classify({ ...base, isTheme: false, stage: "recall" }).verdict).toBe("off-plan");
     expect(classify({ ...base, isTheme: false, stage: "free" }).verdict).toBe("great");
   });
+
+  it("a node's calm choice counts as a good move, within limits", () => {
+    const calm = { ...base, calm: true, cpLoss: 75, bestCp: 35, playedCp: -40 };
+    // Without the node's say-so the same move is only "okay" (no praise).
+    expect(classify({ ...calm, calm: false })).toEqual({ verdict: "okay", undo: false });
+    expect(classify(calm)).toEqual({ verdict: "great", undo: false });
+    expect(classify({ ...calm, cpLoss: 110, bestCp: 70 })).toEqual({ verdict: "great", undo: false });
+    // Not when it leaves the player too far behind, not when it is a blunder, not off the plan.
+    expect(classify({ ...calm, playedCp: -90, bestCp: -15 }).verdict).toBe("okay");
+    expect(classify({ ...calm, cpLoss: 160, bestCp: 120 }).verdict).toBe("slip");
+    expect(classify({ ...calm, cpLoss: 320, bestCp: 280 }).verdict).toBe("blunder");
+    expect(classify({ ...calm, isTheme: false })).toEqual({ verdict: "off-plan", undo: true });
+  });
   it("a so-so move is 'okay' with no undo", () => {
     expect(classify({ ...base, cpLoss: 70 })).toEqual({ verdict: "okay", undo: false });
   });

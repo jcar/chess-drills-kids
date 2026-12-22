@@ -213,7 +213,8 @@ streak (no loss messages). **Deferred:** freeze-shield shop, board themes.
   (clip transcription check). **Budget cap: $30**, enforced by the ledger.
 - Every kid-facing line comes from plugin `assets.ts` + core line files. Each line's clip is
   transcribed and re-recorded if it says anything else. `npm run validate` fails if
-  any line has no clip. The browser voice plays only if a clip fails to load at runtime.
+  any line has no clip. The device's built-in voice is never used (see §12, round 7): a clip that
+  will not play is retried once, then the line passes in silence.
 - **New mascot** (original), 4 bot portraits, 2 world badges, crowns/emblems, 6 crests.
   Concept round first (a few styles) before bulk art.
 - Prompts are art direction and lesson text only, never kid data.
@@ -480,3 +481,78 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
     card spacing by a few pixels. A fifth will not: that is the point to add a per-player
     opening picker.
   - **Voice and art.** 62 lines recorded and the badge drawn (452 clips; ledger $10.33 of $30).
+- 2026-12-22 (round 7; asked for by the user: the early bishop, a per-player opening picker,
+  "what now?" lessons for the other three openings, voice housekeeping, and no device voice):
+  - **The device's built-in voice is never used.** `VoiceCoach` had fallen back to
+    `speechSynthesis` whenever a clip would not play (a slow first load, or audio not yet
+    unlocked by a tap). That path is gone. A clip is fetched whole and played from memory; if
+    it will not play it is retried once from its file; after that the line passes in silence
+    for its reading time (the caption still shows at Advanced) and audio is unlocked again on
+    the next tap. A test scans `src/` for `speechSynthesis`.
+  - **Voice housekeeping.** `npm run assets:build` removes clips no line uses any more (four
+    were left from reworded lines). The one-time auditions (`sample/`, `mascot-sample/`) are
+    made only when `--only` names them, so a bare `npm run assets` queues nothing stale.
+  - **Each player chooses which openings they see.** Settings (behind the parent gate) has an
+    "Openings" section per player with one switch per installed opening; at least one always
+    stays on. Saved as `hiddenOpenings` (a list of hidden ids, so a new opening shows by
+    default; profiles v5, migrated from v4 as empty, and carried in backups). An opening that
+    is off leaves that player's home screen, "Play today" choice, tournament warm-up drills
+    and daily review; its review cards and comebacks wait with their schedule untouched.
+    Lessons, stars, crowns, cards and belt credit are kept, still show in the parent's
+    Progress list, and return when it is turned on again. This lifts the four-opening limit
+    noted in round 6.
+  - **Slav 4.7 The Bishop Comes Early** (Bf4 or Bg5 before White's e3, one real game in five;
+    until now the bot was steered off it). The answer is the same wall, door pawn first
+    (…e6), then …Be7 against the pin or …Bd6 to trade the bishop on f4; if they take the
+    knight first the queen takes back. Measured and rejected: …dxc4 with …b5 (only-moves) and
+    an early …Ne4 (lost up to 784 against ordinary replies). Lessons 4.1–4.6 still steer the
+    bot away from the early bishop; 4.7 steers it in.
+  - **A declared exception to the 45 cp rule: `isCalmChoice`.** In 4.7 the engine's first
+    choice is the pawn grab the opening does not teach, so the calm move costs 59–77 cp
+    against it and leaves Black 0.3–0.5 behind, an ordinary opening deficit. A node may mark
+    such a move calm. `validate` then holds it to less than a slip (95) and to leaving the
+    player no worse than −60 (`THRESHOLDS.calmFloor`); the coach grades it as a good move
+    under the same floor unless the loss is blunder-sized (150), because against a slow reply
+    the grab stays available for a move or two and its price rises. The Slav's predicate is
+    true only while their bishop is out early, their door pawn has not moved and the side
+    pawn can still be taken. No other node uses it.
+  - **Slav 4.8 Knight to the Middle** (bishop outside and castled: …Ne4; if they take, the
+    pawn takes back and chases their knight when our bishop is on d6, the bishop takes when
+    it is on e7; otherwise …Nxc3 and …Be4) and **4.9 The Helper Strikes** (bishop inside:
+    …b6, …Bb7, then …c5; the door pawn takes back on d5, …cxd4 if they wait, the knight takes
+    back on c5). Both start from setups the earlier lessons' own hints build.
+  - **Slav hints, all lessons** (found by the same walks and 40-game simulations): the queen
+    takes back on f6 when the bishop is not out yet; the door pawn takes back any piece on
+    d5; a free piece on the edge or in the middle is taken by a piece, not by the pawn that
+    would leave its post; no building arrow while their knight sits between the bishops; no
+    poke with their bishop on f4, and …Qb6 instead of …Qc8 there. The original walk from
+    2.c4 is unchanged (89 hints, three at 31–44, none over 45).
+  - **Caro-Kann 2.8 Poke the Chain** (Advance: …c5, swap pawns, both knights at the pawn on
+    d4, then bishop, castle, rook to the open road) and **2.9 The Open Road** (Exchange: walk
+    the bishop round to trade the bishop aiming at the king, take back toward the middle,
+    then double rooks). The book queenside pawn march was rejected (lost 49–380 against
+    ordinary replies). The steered tree and the engine-checked lines are generated from one
+    list, so they cannot drift apart.
+  - **Italian 3.7 Knight Tour** (Re1, Nbd2–f1–g3), **3.8 Break the Pin** (…Bg4 met by h3,
+    Nbd2, Re1 and the tour; the queen takes back on f3, never the g-pawn) and **3.9 Center
+    Break** (d3–d4 once the tour is done: before it the push loses a pawn; the a-pawn takes
+    back on b3). The real-games tree ends at castling, so the bot plays these from the engine
+    under large branch bonuses; at Starter its deliberate blunders still take it off the line
+    in about one move in six.
+  - **All new lessons sit after each opening's boss**, are "what now?" lessons on the London
+    1.7–1.9 model (steps tied to the kind of position they were checked in; where no step
+    fits there is no arrow and every sound move counts), and change nothing in the lessons
+    before them. Every opening now has nine lessons, the most one home row holds.
+  - **"Play today" cards** have real padding: `.btn` sets its min-height outside Tailwind's
+    layers, so the cards' `min-h` had never applied and the name sat on the bottom edge.
+  - **Voice.** 75 new lines recorded (527 clips; ledger $11.30 of $30).
+  - **The belt screen explains itself** (the user opened it and could not tell what the three
+    unlabelled rings with "1/1, 2/2, 0/3" meant). It now shows the whole path, white to
+    black, with where the player stands (earned, wearing now, next, later). Any belt can be
+    picked: the coach wearing it, what it shows, and each goal as a row with its picture, the
+    goal in words with its number ("Finish 3 lessons"), one line on where in the app it
+    happens and what counts, a bar and "1 of 3". Earned belts show the day they were earned;
+    later belts show what already counts toward them. The home chip now names the belt (and,
+    on wide screens, "1 of 4 to Green"). This puts words on a screen Starter and Club players
+    see, at the user's request: the pictures, bars and tap-to-hear stay, so it still works
+    without reading, and no spoken line changed. The belt rules themselves are unchanged.

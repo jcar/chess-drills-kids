@@ -43,6 +43,17 @@ export const LINES = {
   pokeAgain: v("praise.poke-again", "Poke again! Their pawn chain is wobbling."),
   chainFalls: v("praise.chain-falls", "Take! Their pawn chain falls apart."),
   takeFirst: v("praise.take-first", "They didn't take? Then you take, right in the middle!"),
+  earlyBishop: v("praise.early-bishop", "Their bishop came out early. Stay calm and close the door!"),
+  offerTrade: v("praise.offer-trade", "Stand your bishop in front of theirs. A trade is fine!"),
+  queenTakesBack: v("praise.queen-takes-back", "They traded bishop for knight. Your queen takes back!"),
+  knightMiddle: v("praise.knight-middle", "Knight to the middle! Your bishop and your pawn hold it up."),
+  bishopForKnight: v("praise.bishop-for-knight", "They took your knight. Bishop takes back and sits in the middle!"),
+  pawnChases: v("praise.pawn-chases", "They took your knight. Pawn takes back and chases their knight!"),
+  tradeKnights: v("praise.trade-knights", "Trade your knight for theirs. That's a fair trade!"),
+  bishopMiddle: v("praise.bishop-middle", "Now your bishop takes the knight's place in the middle."),
+  helperStrikes: v("praise.helper-strikes", "Everyone is out, so the helper pawn strikes their middle!"),
+  doorHolds: v("praise.door-holds", "They took first. Door pawn takes back and holds the middle."),
+  knightTakesStriker: v("praise.knight-takes-striker", "They took your striker. Knight takes back, toward the middle!"),
 } satisfies Record<string, VoiceLine>;
 
 // --- small helpers -------------------------------------------------------------
@@ -136,6 +147,16 @@ const forkThreat = (c: Chess) =>
 /** Their bishop pins the king's knight to the queen. */
 const pinned = (c: Chess) => has(c, "g5", "w", "b") && knightOut(c) && has(c, "d8", "b", "q") && empty(c, "e7");
 
+/** The bishop-outside setup is built: wall, bishop out, queen's knight and king's bishop out (either square), castled. */
+const builtOutside = (c: Chess) =>
+  castled(c) && has(c, "f5", "b", "b") && has(c, "e6", "b", "p") && has(c, "d5", "b", "p") && has(c, "c6", "b", "p") && has(c, "d7", "b", "n") && (has(c, "e7", "b", "b") || has(c, "d6", "b", "b"));
+/** The side-door setup is built: wall, bishop out the side door, everyone out, castled; the middle pawns still face each other. */
+const builtSideDoor = (c: Chess) =>
+  castled(c) && has(c, "b7", "b", "b") && has(c, "b6", "b", "p") && has(c, "e6", "b", "p") && has(c, "d5", "b", "p") && has(c, "d7", "b", "n") && has(c, "e7", "b", "b") && knightOut(c);
+
+/** Their queen's bishop is out while their door pawn is still at home and their side pawn still pokes. */
+const earlyBishop = (c: Chess) => !has(c, "c1", "w", "b") && has(c, "e2", "w", "p") && has(c, "c4", "w", "p") && has(c, "c6", "b", "p") && (has(c, "g5", "w", "b") || has(c, "f4", "w", "b"));
+
 /**
  * The Slav plan, in the order the hint arrow shows it. Steps that take something come
  * first (the right way to take back); the rest are the building moves.
@@ -144,16 +165,42 @@ export const STEPS: Step[] = [
   // --- the right way to take back ---
   // With the door closed, the door pawn takes back: it lets a bishop at home see out again,
   // and either way the helper pawn stays where it guards (the engine prefers it by 10–30).
-  { from: "e6", to: "d5", line: LINES.doorPawnTakes, when: (c) => has(c, "d5", "w", "p") && bishopHome(c) },
-  { from: "e6", to: "d5", line: LINES.helperStays, when: (c) => has(c, "d5", "w", "p") && !bishopHome(c) },
+  // (A piece that lands there is taken the same way: the helper pawn taking it lost 86–108.)
+  { from: "e6", to: "d5", line: LINES.doorPawnTakes, when: (c) => whiteOn(c, "d5") && bishopHome(c) },
+  { from: "e6", to: "d5", line: LINES.helperStays, when: (c) => whiteOn(c, "d5") && !bishopHome(c) && has(c, "c6", "b", "p") },
+  // The helper pawn has struck (4.9) and they took first: the door pawn takes back (0–19).
+  { from: "e6", to: "d5", line: LINES.doorHolds, when: (c) => has(c, "d5", "w", "p") && !bishopHome(c) },
   { from: "c6", to: "d5", line: LINES.helperTakes, when: (c) => whiteOn(c, "d5") },
   { from: "f5", to: "d3", line: LINES.fairTrade, when: (c) => has(c, "d3", "w", "b") },
   { from: "b4", to: "d2", line: LINES.fairTrade, when: (c) => has(c, "d2", "w", "b") },
+  // What now? (4.8) Our knight went to the middle and they took it. With our other bishop on d6 the
+  // center pawn takes back: it chases their knight away from their king (0; the bishop taking loses 17–63).
+  { from: "d5", to: "e4", line: LINES.pawnChases, when: (c) => has(c, "e4", "w", "n") && !knightOut(c) && has(c, "d7", "b", "n") && has(c, "d6", "b", "b") && has(c, "f3", "w", "n") && has(c, "f5", "b", "b") },
+  // Otherwise the bishop takes back and stays there (0–6; only when it was our knight that stood
+  // there, so the center pawn is still home).
+  { from: "f5", to: "e4", line: LINES.bishopForKnight, when: (c) => has(c, "e4", "w", "n") && has(c, "d5", "b", "p") && !knightOut(c) && has(c, "d7", "b", "n") },
+  // …they left it there: it trades itself for their knight (0–31), and the bishop will take its place.
+  // (Not with their rook behind that knight on the king's file, where a pin is better by 81, nor with
+  // their other knight on e5, where taking that one is better by 123: no arrow.)
+  {
+    from: "e4",
+    to: "c3",
+    line: LINES.tradeKnights,
+    when: (c) => has(c, "c3", "w", "n") && has(c, "f5", "b", "b") && has(c, "d5", "b", "p") && castled(c) && has(c, "d7", "b", "n") && !has(c, "e1", "w", "r") && !has(c, "e5", "w", "n"),
+  },
+  // What now? (4.9) The helper pawn struck and they waited: it takes in the middle (0–4 the move after the strike).
+  { from: "c5", to: "d4", line: LINES.takeFirst, when: (c) => has(c, "d4", "w", "p") && builtSideDoor(c) && has(c, "c4", "w", "p") },
+  // …they took the striker instead: the knight takes back (the side pawn taking back loses 26–58).
+  { from: "d7", to: "c5", line: LINES.knightTakesStriker, when: (c) => has(c, "c5", "w", "p") && has(c, "b6", "b", "p") && has(c, "b7", "b", "b") && has(c, "e6", "b", "p") && has(c, "d5", "b", "p") && castled(c) },
   // The checking bishop kicked by a pawn: it takes the knight that blocked (stepping back loses 54).
   { from: "b4", to: "d2", line: null, when: (c) => has(c, "d2", "w", "n") && c.attackers("b4", "w").some((sq) => c.get(sq)?.type === "p") },
   { from: "h7", to: "g6", line: LINES.towardMiddle, when: (c) => whiteOn(c, "g6") },
   { from: "a7", to: "b6", line: LINES.towardMiddle, when: (c) => whiteOn(c, "b6") },
   { from: "e7", to: "f6", line: LINES.bishopTakesBack, when: (c) => has(c, "f6", "w", "b") },
+  // No bishop there yet: the queen takes back and the pawns stay whole (the knight's pawn loses 25–30 more).
+  { from: "d8", to: "f6", line: LINES.queenTakesBack, when: (c) => has(c, "f6", "w", "b") },
+  // Our bishop stood in front of theirs and they left it there: swap.
+  { from: "d6", to: "f4", line: LINES.fairTrade, when: (c) => has(c, "f4", "w", "b") && has(c, "d6", "b", "b") },
   { from: "f8", to: "c5", line: LINES.winItBack, when: (c) => has(c, "c5", "w", "p") && has(c, "e5", "w", "p") },
   // The poked pawn stays put with only their center pawn to take back: take it. (Guarded by a
   // piece as well, taking loses up to 101: keep building.)
@@ -164,7 +211,9 @@ export const STEPS: Step[] = [
     from: "a5",
     to: "b4",
     line: LINES.chainFalls,
-    when: (c) => has(c, "b4", "w", "p") && has(c, "c5", "w", "p") && has(c, "b6", "b", "p") && !c.attackers("b4", "w").some((sq) => c.get(sq)?.type === "q"),
+    // Nor with their bishop out on f4: it covers the back row once the rooks come off (taking lost 75–278).
+    when: (c) =>
+      has(c, "b4", "w", "p") && has(c, "c5", "w", "p") && has(c, "b6", "b", "p") && !has(c, "f4", "w", "b") && !c.attackers("b4", "w").some((sq) => c.get(sq)?.type === "q"),
   },
   // After the strike they neither take nor guard the pusher with a pawn: we take, and the pusher falls next.
   { from: "e5", to: "d4", line: LINES.takeFirst, when: (c) => has(c, "d4", "w", "p") && has(c, "c5", "w", "p") && !has(c, "b4", "w", "p") && has(c, "d5", "b", "p") },
@@ -188,15 +237,24 @@ export const STEPS: Step[] = [
     offer: true,
     when: (c) => has(c, "c5", "w", "p") && has(c, "c6", "b", "p") && has(c, "d5", "b", "p") && has(c, "g8", "b", "n") && has(c, "g1", "w", "n") && has(c, "b1", "w", "n") && has(c, "c1", "w", "b"),
   },
-  { from: "b7", to: "b6", line: LINES.poke, when: (c) => has(c, "c5", "w", "p") && has(c, "c6", "b", "p") && knightOut(c) },
-  { from: "a7", to: "a5", line: LINES.pokeAgain, when: (c) => has(c, "c5", "w", "p") && has(c, "b4", "w", "p") && has(c, "b6", "b", "p") },
+  // (With their bishop already out on f4 the poke was checked and fails, 54–90 a few moves on: build instead.)
+  { from: "b7", to: "b6", line: LINES.poke, when: (c) => has(c, "c5", "w", "p") && has(c, "c6", "b", "p") && knightOut(c) && !has(c, "f4", "w", "b") },
+  // (Not with their bishop out on f4: the second poke runs into a knight on the edge; keep building.)
+  { from: "a7", to: "a5", line: LINES.pokeAgain, when: (c) => has(c, "c5", "w", "p") && has(c, "b4", "w", "p") && has(c, "b6", "b", "p") && !has(c, "f4", "w", "b") },
   // One square for every setup: next door on the back row (on the open lane a queen further out gets chased).
+  // (With their bishop out on f4 and our helper pawn still home, one square further is safe and better by 50.)
+  { from: "d8", to: "b6", line: LINES.guardSidePawn, when: (c) => sidePawnHit(c) && !bishopHome(c) && has(c, "f4", "w", "b") && has(c, "c6", "b", "p") },
   { from: "d8", to: "c8", line: LINES.guardSidePawn, when: (c) => sidePawnHit(c) && !bishopHome(c) },
   // Chased: into the little house if it is built, else one step back.
   { from: "f5", to: "h7", line: LINES.bishopBack, when: (c) => bishopChased(c) && has(c, "h6", "b", "p") },
   { from: "f5", to: "g6", line: LINES.bishopBack, when: (c) => bishopChased(c) && !has(c, "h6", "b", "p") },
   { from: "g8", to: "f6", line: null, when: (c) => has(c, "d5", "b", "p") && !has(c, "e5", "w", "p") },
   { from: "f8", to: "e7", line: LINES.breakPin, when: (c) => pinned(c) },
+  // Their bishop came out before their door pawn moved: the same wall, door first (see index.ts:
+  // the engine would rather grab their side pawn there, which needs only-moves to hold).
+  { from: "e7", to: "e6", line: LINES.earlyBishop, when: (c) => earlyBishop(c) && bishopHome(c) && knightOut(c) && has(c, "d5", "b", "p") },
+  // …and against the one on f4 ours stands in front of it (0–1 once their door pawn has moved).
+  { from: "f8", to: "d6", line: LINES.offerTrade, when: (c) => has(c, "f4", "w", "b") && has(c, "c6", "b", "p") && has(c, "e6", "b", "p") && has(c, "d5", "b", "p") && knightOut(c) },
   // Their knight hits our center pawn (or the side lane is open): the door closes and the bishop waits.
   {
     from: "e7",
@@ -237,6 +295,20 @@ export const STEPS: Step[] = [
       bishopHome(c) && castled(c) && has(c, "g1", "w", "k") && has(c, "f3", "w", "n") && has(c, "e6", "b", "p") && has(c, "c6", "b", "p") && has(c, "d7", "b", "n") && has(c, "e7", "b", "b") && !has(c, "g5", "w", "b"),
   },
   { from: "c8", to: "b7", line: LINES.outSideDoor, when: (c) => has(c, "b6", "b", "p") && has(c, "e6", "b", "p") && castled(c) },
+  // What now? (4.8) Everyone is out behind the bishop that got outside: the knight goes to the middle
+  // (0–26 against nine replies; not while their knight on the edge is chasing the bishop: that comes first).
+  // Only while one piece of theirs covers the square (with a second knight on it the jump lost 73).
+  { from: "f6", to: "e4", line: LINES.knightMiddle, when: (c) => builtOutside(c) && knightOut(c) && has(c, "c3", "w", "n") && empty(c, "e4") && c.attackers("e4", "w").length <= 1 },
+  // …and once the knights are traded, the bishop takes its place.
+  {
+    from: "f5",
+    to: "e4",
+    line: LINES.bishopMiddle,
+    when: (c) => builtOutside(c) && !knightOut(c) && empty(c, "e4") && !has(c, "c3", "w", "n") && !has(c, "d3", "w", "b") && has(c, "f3", "w", "n"),
+  },
+  // What now? (4.9) Everyone is out behind the side door: the helper pawn strikes (0–16 against six replies;
+  // with their knight already in the middle the engine wants to trade it first, so no arrow there).
+  { from: "c6", to: "c5", line: LINES.helperStrikes, when: (c) => builtSideDoor(c) && has(c, "c4", "w", "p") && has(c, "d4", "w", "p") && !has(c, "e5", "w", "n") && !has(c, "e4", "w", "p") },
   // The other good square for the king's bishop: never the hint, but it counts as the plan.
   { from: "f8", to: "d6", line: null, when: (c) => !has(c, "e7", "b", "p") && knightOut(c) && !pinned(c) },
 ];
@@ -253,6 +325,13 @@ interface Fit {
  * as plan steps: no hint arrow, and every sound move counts.
  */
 const struck = (c: Chess) => !has(c, "e7", "b", "p") && !has(c, "e6", "b", "p") && (has(c, "c5", "w", "p") || has(c, "c5", "b", "b") || has(c, "e5", "w", "p") || has(c, "e5", "b", "p"));
+
+/**
+ * Their knight has jumped in between the two bishops (ours on d6, theirs on f4): a pawn push
+ * at our bishop is in the air, and the usual knight move walks into it (it lost 210–232).
+ * Castle, and then there is no arrow: every sound move counts.
+ */
+const knightBetween = (c: Chess) => has(c, "e5", "w", "n") && has(c, "d6", "b", "b") && has(c, "f4", "w", "b");
 
 /** What a capture wins once both sides have traded on its square, cheapest taker first. */
 function tradeGain(chess: Chess, m: Move, depth = 0): number {
@@ -275,8 +354,13 @@ function freeCaptures(chess: Chess): Move[] {
   const net = (m: Move) => gain(m) - elsewhere(m);
   return movesAt(chess.fen())
     .filter((m) => m.captured && (loose.has(m.to) || m.piece === "p") && gain(m) > 0 && net(m) >= 0 && !(m.from === "d5" && m.to === "c4" && m.captured === "p"))
-    .sort((a, b) => net(b) - net(a) || price(a.piece) - price(b.piece));
+    .sort((a, b) => net(b) - net(a) || edgePawn(a) - edgePawn(b) || price(a.piece) - price(b.piece));
 }
+/**
+ * A pawn that would take away from the middle onto the edge, or the center pawn leaving its
+ * square to take a piece: a piece takes instead if one can (better by 49 on h6, 47–91 on e4).
+ */
+const edgePawn = (m: Move) => (m.piece === "p" && (m.to[0] === "a" || m.to[0] === "h" || (m.from === "d5" && m.captured !== "p")) ? 1 : 0);
 
 /**
  * The plan moves in this position: `want` is the one the hint arrow shows, `all` the ones
@@ -291,9 +375,11 @@ function planMoves(chess: Chess): { want: Fit | null; all: Fit[] } {
   if (chess.turn() !== "b" || chess.inCheck()) return none;
   const danger = dangerValue(chess);
   const open = struck(chess);
+  const between = knightBetween(chess);
   const fits = STEPS.flatMap((step) => {
     if (!step.when(chess)) return [];
     if (open && !chess.get(step.to)) return [];
+    if (between && !chess.get(step.to) && step.from !== "e8") return [];
     const move = legalFrom(chess, step.from, step.to);
     if (!move || !safe(chess, move, step.offer)) return [];
     if (danger > 0 && leftHanging(chess, move) >= danger) return [];
@@ -301,8 +387,11 @@ function planMoves(chess: Chess): { want: Fit | null; all: Fit[] } {
   });
   const taking = fits.filter((f) => f.move.captured);
   const free = freeCaptures(chess);
-  // The right way to take back stands alone, unless something bigger is simply free.
-  if (taking.length && !(free.length && tradeGain(chess, free[0]) > price(taking[0].move.captured))) return { want: taking[0], all: [taking[0]] };
+  // The right way to take back stands alone, unless something bigger is simply free (or a
+  // whole piece is free and the step is only an even trade).
+  const freeGain = free.length ? tradeGain(chess, free[0]) : 0;
+  const bigger = freeGain > 0 && (freeGain > price(taking[0]?.move.captured) || (freeGain >= 3 && tradeGain(chess, taking[0]?.move ?? free[0]) <= 0));
+  if (taking.length && !bigger) return { want: taking[0], all: [taking[0]] };
   if (free.length) return none;
   const all = material(chess) < 0 ? fits.filter((f) => f.step.offer) : fits;
   return { want: all[0] ?? null, all };
@@ -349,7 +438,13 @@ function urgentMove(chess: Chess): Move | null {
     const steps = (m: Move) => (inDanger.some((d) => d.square === m.from && d.piece !== "p") ? 0 : 1);
     const back = (m: Move) => (steps(m) ? 0 : m.to[1] === "8" && m.piece !== "q" ? 9 : 8 - Number(m.to[1]));
     const home = (m: Move) => ((m.piece === "n" || m.piece === "b") && m.from[1] === "8" ? 0 : 1);
-    const best = [...legal].sort((a, b) => left(a) - left(b) || home(a) - home(b) || steps(a) - steps(b) || back(a) - back(b) || price(a.piece) - price(b.piece))[0];
+    // A pawn in danger takes its way out when it takes a piece, or when four of theirs hit it (a
+    // pawn push beside it then lost 80–115). With three, the push holds it and taking gave back 3–298.
+    const takesOut = (m: Move) =>
+      m.captured && m.piece === "p" && inDanger.some((d) => d.square === m.from) && (m.captured !== "p" || chess.attackers(m.from, "w").length >= 4) ? 0 : 1;
+    const best = [...legal].sort(
+      (a, b) => left(a) - left(b) || takesOut(a) - takesOut(b) || home(a) - home(b) || steps(a) - steps(b) || back(a) - back(b) || price(a.piece) - price(b.piece),
+    )[0];
     if (best && left(best) < hanging) return best;
   }
   return null;
@@ -377,6 +472,17 @@ export const isSlavMove: NonNullable<OpeningNode["isThemeMove"]> = (before, afte
   return !want.move.captured && dangerValue(before) > 0 && dangerValue(after) < dangerValue(before);
 };
 
+/**
+ * The calm choice (index.ts, "an early bishop"): while their bishop is out early and their
+ * side pawn could be taken, a plan move that builds instead. The engine prefers the grab by
+ * 59–77; the plan leaves us where a normal game starts (0.3–0.5 behind).
+ */
+export const isSlavCalm: NonNullable<OpeningNode["isCalmChoice"]> = (before, moveSan) => {
+  if (!earlyBishop(before) || !legalFrom(before, "d5", "c4")) return false;
+  const m = movesAt(before.fen()).find((x) => x.san === moveSan);
+  return !!m && !m.captured && planMoves(before).all.some((f) => same(f, m));
+};
+
 /** Praise: the plan step's own line (null for a routine building move). */
 export const slavPraise: NonNullable<OpeningNode["praise"]> = (before, _after, moveSan) => {
   const m = movesAt(before.fen()).find((x) => x.san === moveSan);
@@ -393,18 +499,18 @@ const minorsOut = (chess: Chess) => [!has(chess, "b8", "b", "n"), !has(chess, "g
 const hasCenter = (chess: Chess) => has(chess, "d5", "b", "p") || has(chess, "e5", "b", "p") || (has(chess, "c6", "b", "p") && has(chess, "e6", "b", "p"));
 
 /** A node's own goal, read from the moves played (SAN from the start position). */
-export type SlavGoal = "helper" | "bishop-out" | "door-first" | "took-back" | "answered-push" | "side-pawn";
+export type SlavGoal = "helper" | "bishop-out" | "door-first" | "took-back" | "answered-push" | "side-pawn" | "knight-middle" | "helper-strike";
 
-function blackMoves(history: string[]): Move[] {
+function blackMoves(history: string[], start: string): Move[] {
   try {
-    return replay(START_FEN, history).filter((m) => m.color === "b");
+    return replay(start, history).filter((m) => m.color === "b");
   } catch {
     return [];
   }
 }
 
-function goalMet(goal: SlavGoal, chess: Chess, history: string[]): boolean {
-  const black = blackMoves(history);
+function goalMet(goal: SlavGoal, chess: Chess, history: string[], start: string): boolean {
+  const black = blackMoves(history, start);
   const index = (f: (m: Move) => boolean) => black.findIndex(f);
   const door = index((m) => m.piece === "p" && m.from === "e7" && m.to === "e6");
   const bishop = index((m) => m.piece === "b" && m.from === "c8");
@@ -420,6 +526,10 @@ function goalMet(goal: SlavGoal, chess: Chess, history: string[]): boolean {
     case "side-pawn":
       // The pawn their queen was eyeing is still ours (wherever it has walked to).
       return (["b7", "b6", "b5", "c5", "a6"] as Square[]).some((sq) => has(chess, sq, "b", "p")) && material(chess) >= 0;
+    case "knight-middle":
+      return index((m) => m.piece === "n" && m.to === "e4") >= 0 && material(chess) >= 0;
+    case "helper-strike":
+      return index((m) => m.piece === "p" && m.from === "c6" && m.to === "c5") >= 0 && material(chess) >= 0;
     case "answered-push":
       return index((m) => m.piece === "p" && ((m.from === "e7" && m.to === "e5") || (m.from === "b7" && m.to === "b6"))) >= 0 && material(chess) >= 0;
   }
@@ -429,11 +539,21 @@ function goalMet(goal: SlavGoal, chess: Chess, history: string[]): boolean {
 export const slavStructure =
   (...goals: SlavGoal[]) =>
   (chess: Chess, history: string[]): MilestoneCheckResult => {
-    const checks = [hasCenter(chess), minorsOut(chess) >= 3, castled(chess), ...goals.map((g) => goalMet(g, chess, history))];
+    const checks = [hasCenter(chess), minorsOut(chess) >= 3, castled(chess), ...goals.map((g) => goalMet(g, chess, history, START_FEN))];
     const done = checks.filter(Boolean).length;
     const shapes: DrawableShape[] = (["c6", "d5", "e6"] as Square[]).filter((sq) => has(chess, sq, "b", "p")).map((sq) => ({ orig: sq, brush: "gold" as const }));
     const king = (["g8", "c8"] as Square[]).find((sq) => has(chess, sq, "b", "k"));
     if (king) shapes.push({ orig: king, brush: "emerald" });
+    return { achieved: done === checks.length, progressRatio: done / checks.length, celebrationShapes: shapes };
+  };
+
+/** A "what now?" lesson's goals: it starts from a built setup, so only castled-and-level plus its own idea. */
+export const slavPlanStructure =
+  (start: string, goal: SlavGoal) =>
+  (chess: Chess, history: string[]): MilestoneCheckResult => {
+    const checks = [castled(chess), material(chess) >= 0, goalMet(goal, chess, history, start)];
+    const done = checks.filter(Boolean).length;
+    const shapes: DrawableShape[] = (["e4", "c5", "d4"] as Square[]).filter((sq) => chess.get(sq)?.color === "b").map((sq) => ({ orig: sq, brush: "gold" as const }));
     return { achieved: done === checks.length, progressRatio: done / checks.length, celebrationShapes: shapes };
   };
 

@@ -10,7 +10,8 @@ import { sfx } from "../../audio/SoundEngine.ts";
 import { SESSION } from "../../lines/warmups.ts";
 import { PLUGINS, findPlugin } from "../../plugins/registry.ts";
 import type { OpeningNode, OpeningPlugin } from "../../plugins/types.ts";
-import { dueToday, refreshCards, withComeback } from "../../store/review.ts";
+import { shownCards, shownMissed, shownOpenings } from "../../store/openings.ts";
+import { DAILY_LIMIT, dueToday, refreshCards, reviewedToday, withComeback } from "../../store/review.ts";
 import { profilesStore, useActiveProfile, type MissedPosition, type ReviewCard } from "../../store/useProfileStore.ts";
 import type { WarmupId } from "../../warmups/schedule.ts";
 import { LessonRunner } from "../lesson/LessonRunner.tsx";
@@ -46,7 +47,10 @@ export function DailySession({ warmup, startXp, onExit }: { warmup: WarmupId; st
     refreshCards(activeSnapshot().id, PLUGINS);
     const now = new Date();
     const snap = activeSnapshot();
-    const { cards, comeback: cb } = withComeback(dueToday(snap.cards, now), snap.cards, snap.missed, now);
+    // Cards of an opening this player has put away wait; they still count toward today's cap if already done.
+    const showing = shownCards(snap.cards, PLUGINS, snap);
+    const limit = DAILY_LIMIT - (reviewedToday(snap.cards, now) - reviewedToday(showing, now));
+    const { cards, comeback: cb } = withComeback(dueToday(showing, now, limit), showing, shownMissed(snap.missed, PLUGINS, snap), now, limit);
     setDue(cards);
     setComeback(cb);
     setParts((p) => ({ ...p, warmup: true, shield: cards.length === 0 }));
@@ -103,24 +107,24 @@ export function DailySession({ warmup, startXp, onExit }: { warmup: WarmupId; st
         </div>
         <div className="w-[60px]" />
       </div>
-      {step === "pick-world" && <WorldPick onPick={pickWorld} />}
+      {step === "pick-world" && <WorldPick plugins={shownOpenings(PLUGINS, profile)} onPick={pickWorld} />}
       {step === "done" && <SessionDone stars={sessionStars(parts)} xp={Math.max(0, profile.xp - startXp)} onHome={onExit} />}
     </div>
   );
 }
 
-function WorldPick({ onPick }: { onPick: (pluginId: string) => void }) {
+function WorldPick({ plugins, onPick }: { plugins: OpeningPlugin[]; onPick: (pluginId: string) => void }) {
   useEffect(() => {
     void speak(SESSION.pickWorld);
   }, []);
   return (
     <div className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] content-center gap-5 md:px-8">
-      {PLUGINS.map((plugin) => {
+      {plugins.map((plugin) => {
         const Icon = ICONS[plugin.fallbackIcon];
         return (
           <button
             key={plugin.id}
-            className={`btn flex min-h-[200px] flex-col items-center justify-center gap-4 rounded-3xl ring-4 ${ACCENT_BG[plugin.accentTheme]}`}
+            className={`btn flex flex-col items-center justify-center gap-4 rounded-3xl px-4 py-6 ring-4 ${ACCENT_BG[plugin.accentTheme]}`}
             onClick={() => onPick(plugin.id)}
             aria-label={plugin.title}
           >

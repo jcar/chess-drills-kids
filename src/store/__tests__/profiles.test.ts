@@ -100,7 +100,7 @@ describe("profiles", () => {
   });
 
   it("replaces everything on restore", () => {
-    replaceAllProfiles({ v: 4, activeId: "k2", profiles: [newProfile("k1", "Test Player A"), newProfile("k2", "Test Player B")] });
+    replaceAllProfiles({ v: 5, activeId: "k2", profiles: [newProfile("k1", "Test Player A"), newProfile("k2", "Test Player B")] });
     expect(state().activeId).toBe("k2");
     expect(state().profiles.map((p) => p.name)).toEqual(["Test Player A", "Test Player B"]);
   });
@@ -109,7 +109,7 @@ describe("profiles", () => {
 describe("profiles: stats and belts", () => {
   it("earns yellow from real play and queues the ceremony once", async () => {
     const { recordStat, recordNodeResult, clearBeltPending, activeProfile, replaceAllProfiles, newProfile } = await import("../useProfileStore.ts");
-    replaceAllProfiles({ v: 4, activeId: "k1", profiles: [newProfile("k1", "Test Player A")] });
+    replaceAllProfiles({ v: 5, activeId: "k1", profiles: [newProfile("k1", "Test Player A")] });
     recordStat("threats", 3);
     recordStat("free", 2);
     expect(activeProfile().belt).toBe("white");
@@ -125,7 +125,7 @@ describe("profiles: stats and belts", () => {
 
   it("counts a comeback once per missed position", async () => {
     const { recordMissed, recordComeback, activeProfile, replaceAllProfiles, newProfile } = await import("../useProfileStore.ts");
-    replaceAllProfiles({ v: 4, activeId: "k1", profiles: [newProfile("k1", "Test Player A")] });
+    replaceAllProfiles({ v: 5, activeId: "k1", profiles: [newProfile("k1", "Test Player A")] });
     recordMissed({ fen: "8/8/8/8/8/8/8/K1k5 w - - 0 1", playerColor: "w", kind: "blunder", playedSan: "Kb1", bestSan: null, nodeId: "n" });
     const id = activeProfile().missed[0].id;
     recordComeback(id);
@@ -156,7 +156,7 @@ describe("saved data from before the kid → player rename", () => {
 
   it("keeps everything and renames the side field", () => {
     const out = migrateProfiles(JSON.parse(JSON.stringify(v3())))!;
-    expect(out.v).toBe(4);
+    expect(out.v).toBe(5);
     expect(out.activeId).toBe("k2");
     const a = out.profiles[0];
     expect(a.missed[0]).toEqual({ id: "m1", fen: FEN, playerColor: "b", kind: "missed-gift", playedSan: "e3", bestSan: "Bxc7", nodeId: "n", at: "2026-12-02T10:00:00.000Z" });

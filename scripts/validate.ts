@@ -2,6 +2,9 @@
 //   1. Every plugin passes the structural validator.
 //   2. Engine line check: in every node's engineCheckedLines, each PLAYER move is
 //      within 45 cp of the best move at depth 14 (no lesson teaches a mistake).
+//      A node's declared calm choice (isCalmChoice: the plan's move where the best
+//      move is a line the opening does not teach) must lose less than a slip and
+//      leave the player no worse than THRESHOLDS.calmFloor.
 //   3. Every 'nudge' habit trap in those lines really is a sound move.
 //   4. Every line the coach can say has a recorded clip.
 // Usage: npm run validate   (add --no-voice to skip check 4 before recording)
@@ -25,19 +28,20 @@ for (const p of plugins) problems.push(...validatePlugin(p));
 
 const engine = createNodeEngine();
 let checked = 0;
+let calm = 0;
 
 /**
  * cp the move loses against the engine's best. The hash table carries over between
  * searches, so the two scores can disagree slightly: the best move itself always loses 0.
  */
-async function lossOf(fen: string, uci: string): Promise<{ loss: number; best: string | null }> {
+async function lossOf(fen: string, uci: string): Promise<{ loss: number; best: string | null; cp: number }> {
   // One MultiPV search scores the top moves together; only a move outside it needs its own search.
   const best = await engine.analyze(fen, { depth: DEPTH, multiPV: 4, fresh: true });
   const top = best.lines[0];
-  if (!top || top.uci === uci) return { loss: 0, best: best.bestMove };
+  if (!top || top.uci === uci) return { loss: 0, best: best.bestMove, cp: top?.cp ?? 0 };
   const same = best.lines.find((l) => l.uci === uci);
   const played = same ?? (await engine.analyze(fen, { depth: DEPTH, multiPV: 1, searchMoves: [uci] })).lines[0];
-  return { loss: Math.max(0, top.cp - (played?.cp ?? 0)), best: best.bestMove };
+  return { loss: Math.max(0, top.cp - (played?.cp ?? 0)), best: best.bestMove, cp: played?.cp ?? 0 };
 }
 for (const p of plugins) {
   for (const node of p.nodes) {
@@ -47,9 +51,13 @@ for (const p of plugins) {
         const fen = game.fen();
         const mv = game.move(san);
         if (mv.color !== p.playerColor) continue;
-        const { loss, best } = await lossOf(fen, mv.lan);
+        const { loss, best, cp } = await lossOf(fen, mv.lan);
         checked++;
-        if (loss > THRESHOLDS.sound) problems.push(`${node.id}: "${line}" teaches ${mv.san}, which loses ${loss} cp (best ${best})`);
+        if (loss > THRESHOLDS.sound && node.isCalmChoice?.(new Chess(fen), mv.san)) {
+          calm++;
+          if (loss >= THRESHOLDS.slip) problems.push(`${node.id}: "${line}" calls ${mv.san} a calm choice, but it loses ${loss} cp (best ${best})`);
+          else if (cp < THRESHOLDS.calmFloor) problems.push(`${node.id}: "${line}" calls ${mv.san} a calm choice, but it leaves the player at ${cp} cp`);
+        } else if (loss > THRESHOLDS.sound) problems.push(`${node.id}: "${line}" teaches ${mv.san}, which loses ${loss} cp (best ${best})`);
       }
     }
     // Check 3: a gentle 'nudge' must only ever fire on a sound move.
@@ -80,14 +88,14 @@ for (const p of plugins) {
   }
 }
 engine.dispose();
-console.log(`Engine-checked ${checked} player moves at depth ${DEPTH}.`);
+console.log(`Engine-checked ${checked} player moves at depth ${DEPTH}${calm ? ` (${calm} of them calm choices, held to the wider limit)` : ""}.`);
 
 if (!process.argv.includes("--no-voice")) {
   const have = new Set(recorded as string[]);
   const lines = [...APP_LINES, ...plugins.flatMap(pluginLines)];
   const missing = lines.filter((l) => !have.has(voiceKey(l.voiceText)));
   if (missing.length) problems.push(`${missing.length} lines have no recorded clip (npm run assets -- --only=line/ && npm run assets:build), e.g. ${missing[0].voiceId}`);
-  // A clip can exist and hold no sound (a crashed convert leaves a 44-byte file); the app then falls back to the device's own voice.
+  // A clip can exist and hold no sound (a crashed convert leaves a 44-byte file); the app would then pass the line in silence.
   const empty = lines.filter((l) => {
     const file = `public/voice/${voiceKey(l.voiceText)}.m4a`;
     return have.has(voiceKey(l.voiceText)) && (!existsSync(file) || statSync(file).size < 1000);

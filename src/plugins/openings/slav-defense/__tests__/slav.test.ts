@@ -4,8 +4,9 @@
 import { readFileSync } from "node:fs";
 import { Chess } from "chess.js";
 import { describe, expect, it } from "vitest";
-import plugin, { ARENA_DRILLS, GUARD_DRILLS, HOLD_DRILLS, PUSH_DRILLS, SWAP_DRILLS, WAIT_DRILLS, type Drill } from "../index.ts";
-import { hintSan, slavHints } from "../predicates.ts";
+import plugin, { ARENA_DRILLS, EARLY_DRILLS, GUARD_DRILLS, HOLD_DRILLS, MIDDLE_DRILLS, PUSH_DRILLS, STRIKE_DRILLS, SWAP_DRILLS, WAIT_DRILLS, type Drill } from "../index.ts";
+import { hintSan, isSlavCalm, slavHints } from "../predicates.ts";
+import { START_FEN } from "../../../../chess/position.ts";
 import { after, sanList } from "../../../../chess/position.ts";
 import { branchBonuses } from "../../../../engine/BotAdapter.ts";
 import { explorerMoves, type ExplorerTree } from "../../../../engine/explorer.ts";
@@ -40,15 +41,29 @@ const DRILLS: Record<string, Drill[]> = {
   "swap-in-the-middle": SWAP_DRILLS,
   "they-push-past": PUSH_DRILLS,
   "slav-boss-arena": ARENA_DRILLS,
+  "the-bishop-comes-early": EARLY_DRILLS,
+  "knight-to-the-middle": MIDDLE_DRILLS,
+  "the-helper-strikes": STRIKE_DRILLS,
 };
 
+/** Lessons that start from move one (the others, "what now?", start from a built setup). */
+const fromTheStart = (n: OpeningNode) => n.startingFen === START_FEN;
+const EARLY = "the-bishop-comes-early";
+
 describe("the opening", () => {
-  it("is for Black against the queen's pawn, six lessons, the boss last", () => {
+  it("is for Black against the queen's pawn: six lessons to the boss, then three more", () => {
     expect(plugin.playerColor).toBe("b");
     expect(plugin.repertoireSlot).toBe("black-vs-d4");
-    expect(plugin.nodes.map((n) => n.order)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(plugin.nodes.at(-1)!.kind).toBe("boss");
-    for (const n of plugin.nodes) expect(n.leadInOpponentMoveSan).toBe("d4");
+    expect(plugin.nodes.map((n) => n.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(plugin.nodes.filter((n) => n.kind === "boss").map((n) => n.order)).toEqual([6]);
+    for (const n of plugin.nodes.filter(fromTheStart)) expect(n.leadInOpponentMoveSan).toBe("d4");
+    // The "what now?" lessons start from a built setup with White to move.
+    const later = plugin.nodes.filter((n) => !fromTheStart(n));
+    expect(later.map((n) => n.order)).toEqual([8, 9]);
+    for (const n of later) {
+      expect(n.leadInOpponentMoveSan).toBeUndefined();
+      expect(new Chess(n.startingFen).turn()).toBe("w");
+    }
   });
 
   it("every lesson says the plan's praise lines, so they get recorded", () => {
@@ -62,7 +77,7 @@ describe("every lesson", () => {
 
     it(`${name}: the hint arrow follows the blueprint, and each of its moves is the plan`, () => {
       const sans = n.blueprintSteps.map((s) => s.moveSan);
-      const g = new Chess();
+      const g = new Chess(n.startingFen);
       let hinted = 0;
       for (const san of sans) {
         if (g.turn() === "b") {
@@ -79,21 +94,30 @@ describe("every lesson", () => {
         }
         g.move(san);
       }
-      expect(hinted).toBeGreaterThanOrEqual(4);
+      expect(hinted).toBeGreaterThanOrEqual(fromTheStart(n) ? 4 : 3);
     });
 
     it(`${name}: the drills are positions with Black to move, and the hint is the answer`, () => {
       const drills = DRILLS[name];
       expect(n.reviewDrills).toEqual(drills.map(([position]) => position));
       for (const [position, answer] of drills) {
-        expect(new Chess(after(position)).turn()).toBe("b");
-        expect(hint(position), position).toBe(answer);
-        expect(isPlan(position, answer), position).toBe(true);
+        const c = new Chess(after(position, n.startingFen));
+        expect(c.turn()).toBe("b");
+        expect(hintSan(c, slavHints(c)), position).toBe(answer);
+        const next = new Chess(c.fen());
+        next.move(answer);
+        expect(n.isThemeMove!(c, next, answer), position).toBe(true);
         expect(n.engineCheckedLines).toContain(`${position} ${answer}`);
       }
     });
 
     it(`${name}: the bot is steered to the side pawn and along the blueprint`, () => {
+      if (!fromTheStart(n)) {
+        // From a built setup: White's first move is steered along the blueprint.
+        const first = n.blueprintSteps[0].moveSan;
+        expect(branchBonuses(n, n.startingFen)[first] ?? 0, first).toBeGreaterThanOrEqual(300);
+        return;
+      }
       expect(branchBonuses(n, after("d4 d5")).c4).toBeGreaterThanOrEqual(300);
       if (n.kind === "boss") return;
       const sans = n.blueprintSteps.map((s) => s.moveSan);
@@ -104,19 +128,25 @@ describe("every lesson", () => {
       }
     });
 
-    it(`${name}: the bot never brings the bishop out early (only a sharp pawn grab holds there)`, () => {
-      const tree = JSON.parse(readFileSync("public/data/explorer/slav-defence.json", "utf8")) as ExplorerTree;
-      for (const line of ["d4 d5 c4 c6", "d4 d5 c4 c6 Nc3 Nf6", "d4 d5 c4 c6 Nf3 Nf6"]) {
-        const fen = after(line);
-        const g = new Chess(fen);
-        const early = explorerMoves(tree, fen)
-          .map((m) => g.moves({ verbose: true }).find((x) => x.lan === m.uci)!.san)
-          .filter((san) => san === "Bf4" || san === "Bg5");
-        expect(early.length).toBeGreaterThan(0);
-        const b = branchBonuses(n, fen);
-        for (const san of early) expect(b[san] ?? 0, `${san} after ${line}`).toBeLessThanOrEqual(-600);
-      }
-    });
+    if (fromTheStart(n))
+      it(`${name}: the bishop comes out early only in the lesson about it`, () => {
+        const tree = JSON.parse(readFileSync("public/data/explorer/slav-defence.json", "utf8")) as ExplorerTree;
+        for (const line of ["d4 d5 c4 c6", "d4 d5 c4 c6 Nc3 Nf6", "d4 d5 c4 c6 Nf3 Nf6"]) {
+          const fen = after(line);
+          const g = new Chess(fen);
+          const early = explorerMoves(tree, fen)
+            .map((m) => g.moves({ verbose: true }).find((x) => x.lan === m.uci)!.san)
+            .filter((san) => san === "Bf4" || san === "Bg5");
+          expect(early.length).toBeGreaterThan(0);
+          const b = branchBonuses(n, fen);
+          // Lesson 7 brings it out after either knight (not on move three: 3% of games, and a second calm move in a row).
+          const wanted = name === EARLY && line !== "d4 d5 c4 c6";
+          for (const san of early) {
+            if (wanted) expect(b[san] ?? 0, `${san} after ${line}`).toBeGreaterThanOrEqual(600);
+            else expect(b[san] ?? 0, `${san} after ${line}`).toBeLessThanOrEqual(-600);
+          }
+        }
+      });
   }
 });
 
@@ -223,6 +253,194 @@ describe("the plan", () => {
     const c = new Chess(after("d4 d5 c4 c6 Nf3"));
     c.move("Nf6");
     expect(slavHints(c)).toEqual([]);
+  });
+});
+
+describe("their bishop comes early (lesson 7)", () => {
+  const starts = ["d4 d5 c4 c6 Nc3 Nf6 Bg5", "d4 d5 c4 c6 Nf3 Nf6 Bg5", "d4 d5 c4 c6 Nc3 Nf6 Bf4", "d4 d5 c4 c6 Nf3 Nf6 Bf4"];
+  const calm = (moves: string, san: string) => isSlavCalm(new Chess(after(moves)), san);
+
+  it("the same wall, door first: the calm choice, with its own praise", () => {
+    for (const s of starts) {
+      expect(hint(s), s).toBe("e6");
+      expect(praise(s, "e6"), s).toBe("slav-defense.praise.early-bishop");
+      expect(calm(s, "e6"), s).toBe(true);
+    }
+  });
+
+  it("taking their side pawn is still not the plan, and it is not a calm choice", () => {
+    for (const s of starts) {
+      expect(isPlan(s, "dxc4"), s).toBe(false);
+      expect(calm(s, "dxc4"), s).toBe(false);
+    }
+  });
+
+  it("a calm choice exists only while their bishop is out early and the side pawn could be taken", () => {
+    // The usual order: their bishop is still at home.
+    expect(calm("d4 d5 c4 c6 Nc3 Nf6 Nf3", "e6")).toBe(false);
+    expect(calm("d4 d5 c4 c6 Nf3 Nf6 e3", "Bf5")).toBe(false);
+    // Their door pawn has moved: the side pawn is guarded, and the usual limit applies again.
+    expect(calm("d4 d5 c4 c6 Nc3 Nf6 Bg5 e6 e3", "Be7")).toBe(false);
+    // Still loose a move later: building on is calm too.
+    expect(calm("d4 d5 c4 c6 Nc3 Nf6 Bf4 e6 Nf3", "Bd6")).toBe(true);
+    // A move that is not the plan never is.
+    expect(calm("d4 d5 c4 c6 Nc3 Nf6 Bg5", "h6")).toBe(false);
+    expect(calm("d4 d5 c4 c6 Nc3 Nf6 Bg5", "Ne4")).toBe(false);
+    // Only this opening's nodes declare one, and every node of it does or none needs to: lesson 7 must.
+    expect(node(EARLY).isCalmChoice).toBe(isSlavCalm);
+  });
+
+  it("against the bishop on g5 the pin is broken; if it takes the knight first, the queen takes back", () => {
+    expect(hint("d4 d5 c4 c6 Nc3 Nf6 Bg5 e6 e3")).toBe("Be7");
+    expect(hint("d4 d5 c4 c6 Nc3 Nf6 Bg5 e6 Bxf6")).toBe("Qxf6");
+    expect(praise("d4 d5 c4 c6 Nc3 Nf6 Bg5 e6 Bxf6", "Qxf6")).toBe("slav-defense.praise.queen-takes-back");
+    // With the bishop already between, it takes back as before.
+    expect(hint("d4 d5 c4 c6 Nc3 Nf6 Nf3 e6 Bg5 Be7 Bxf6")).toBe("Bxf6");
+  });
+
+  it("against the bishop on f4 ours stands in front of it, and trades", () => {
+    expect(hint("d4 d5 c4 c6 Nc3 Nf6 Bf4 e6 e3")).toBe("Bd6");
+    expect(praise("d4 d5 c4 c6 Nc3 Nf6 Bf4 e6 e3", "Bd6")).toBe("slav-defense.praise.offer-trade");
+    expect(hint("d4 d5 c4 c6 Nc3 Nf6 Bf4 e6 e3 Bd6 Bxd6")).toBe("Qxd6");
+    expect(hint("d4 d5 c4 c6 Nf3 Nf6 Bf4 e6 e3 Bd6 Nc3")).toBe("Bxf4");
+    expect(hint("d4 d5 c4 c6 Nf3 Nf6 Bf4 e6 e3 Bd6 Bg3")).toBe("O-O");
+    // Not in the Exchange (the side lane is open: the fork lesson's moves apply there).
+    expect(hint("d4 d5 c4 c6 cxd5 cxd5 Bf4 Nf6 e3 e6 Nc3")).not.toBe("Bd6");
+  });
+
+  it("their knight jumps in between the bishops: castle, and then no arrow", () => {
+    const between = "d4 d5 c4 c6 Nf3 Nf6 Bf4 e6 e3 Bd6 Ne5";
+    expect(hint(between)).toBe("O-O");
+    expect(hint(`${between} O-O Nc3`)).toBeNull();
+    // No arrow means every sound move counts.
+    expect(isPlan(`${between} O-O Nc3`, "c5")).toBe(true);
+  });
+
+  it("with their bishop on f4 a pawn that pushes past is not poked: keep building", () => {
+    expect(hint("d4 d5 c4 c6 Nf3 Nf6 Bf4 e6 c5")).toBe("Nbd7");
+    expect(hint("d4 d5 c4 c6 Nf3 Nf6 c5")).toBe("b6");
+  });
+
+  it("their queen eyes the side pawn with the bishop on f4: one square further out", () => {
+    expect(hint("d4 d5 c4 c6 Nc3 Nf6 Bf4 e6 cxd5 exd5 Nf3 Bf5 Qb3")).toBe("Qb6");
+    expect(hint("d4 d5 c4 c6 Nf3 Nf6 e3 Bf5 Nc3 e6 Qb3")).toBe("Qc8");
+  });
+});
+
+describe("what now? (lessons 8 and 9)", () => {
+  const middle = node("knight-to-the-middle");
+  /** The same setup with the king's bishop on its other square. */
+  const ON_E7 = "d4 d5 c4 c6 Nf3 Nf6 e3 Bf5 Nc3 e6 Be2 h6 O-O Nbd7 b3 Be7 Bb2 O-O";
+  const strike = node("the-helper-strikes");
+  const from = (n: OpeningNode, moves: string) => {
+    const c = new Chess(after(moves, n.startingFen));
+    return hintSan(c, slavHints(c));
+  };
+  const praised = (n: OpeningNode, moves: string, san: string) => {
+    const b = new Chess(after(moves, n.startingFen));
+    const a = new Chess(b.fen());
+    a.move(san);
+    return n.praise!(b, a, san)?.voiceId ?? null;
+  };
+
+  it("both start from setups the earlier lessons' own hints build", () => {
+    const fill = (white: string[]) => {
+      const g = new Chess();
+      for (const w of white) {
+        g.move(w);
+        const c = new Chess(g.fen());
+        g.move(hintSan(c, slavHints(c))!);
+      }
+      return g.fen();
+    };
+    expect(fill(["d4", "c4", "Nf3", "e3", "Nc3", "Be2", "O-O", "b3", "Bb2"])).toBe(middle.startingFen);
+    const built = new Chess(fill(["d4", "c4", "Nc3", "Nf3", "e3", "Bd3", "O-O"]));
+    built.move("b3");
+    expect(built.fen()).toBe(after("b3", strike.startingFen));
+  });
+
+  it("lesson 8: the knight goes to the middle, trades itself, and the bishop takes its place", () => {
+    for (const first of ["Rc1", "h3", "a4", "Qd2"]) expect(from(middle, first), first).toBe("Ne4");
+    expect(praised(middle, "Rc1", "Ne4")).toBe("slav-defense.praise.knight-middle");
+    // They take: with our bishop on d6 the pawn takes back and chases their knight…
+    expect(from(middle, "Rc1 Ne4 Nxe4")).toBe("dxe4");
+    expect(praised(middle, "Rc1 Ne4 Nxe4", "dxe4")).toBe("slav-defense.praise.pawn-chases");
+    // …with it on e7 the bishop takes back and stays in the middle.
+    expect(hint(`${ON_E7} Rc1 Ne4 Nxe4`)).toBe("Bxe4");
+    expect(praise(`${ON_E7} Rc1 Ne4 Nxe4`, "Bxe4")).toBe("slav-defense.praise.bishop-for-knight");
+    expect(hint(`${ON_E7} Rc1`)).toBe("Ne4");
+    expect(from(middle, "Rc1 Ne4 h3")).toBe("Nxc3");
+    expect(from(middle, "Rc1 Ne4 h3 Nxc3 Bxc3")).toBe("Be4");
+    expect(praised(middle, "Rc1 Ne4 h3 Nxc3 Bxc3", "Be4")).toBe("slav-defense.praise.bishop-middle");
+  });
+
+  it("lesson 8: not into two attackers, not while the bishop is chased, and no trade into a pin", () => {
+    // A second knight covers the square: no jump.
+    expect(from(middle, "Nd2")).not.toBe("Ne4");
+    // The chased bishop steps into its little house first.
+    expect(from(middle, "Nh4")).toBe("Bh7");
+    // Their bishop offers a trade: that comes first too.
+    expect(from(middle, "Bd3")).toBe("Bxd3");
+    // Their rook behind the knight: a pin is better than the trade, so there is no arrow for it.
+    expect(from(middle, "Re1 Ne4 h3")).not.toBe("Nxc3");
+    // Their knight left f3: the bishop would be kicked out of the middle, so no arrow.
+    expect(from(middle, "Rc1 Ne4 Ne1 Nxc3 Bxc3")).toBeNull();
+    // A queen left hanging is taken before anything else.
+    expect(from(middle, "Qc2")).toBe("Bxc2");
+  });
+
+  it("lesson 9: side door, bishop out, then the helper pawn strikes", () => {
+    expect(from(strike, "b3")).toBe("b6");
+    expect(from(strike, "b3 b6 Bb2")).toBe("Bb7");
+    for (const w of ["Qe2", "Rc1", "Qc2", "Re1", "h3", "a4"]) expect(from(strike, `b3 b6 Bb2 Bb7 ${w}`), w).toBe("c5");
+    expect(praised(strike, "b3 b6 Bb2 Bb7 Qe2", "c5")).toBe("slav-defense.praise.helper-strikes");
+  });
+
+  it("lesson 9: after the strike, take back with the door pawn, take if they wait, knight takes the striker's taker", () => {
+    expect(from(strike, "b3 b6 Bb2 Bb7 Qe2 c5 cxd5")).toBe("exd5");
+    expect(praised(strike, "b3 b6 Bb2 Bb7 Qe2 c5 cxd5", "exd5")).toBe("slav-defense.praise.door-holds");
+    expect(from(strike, "b3 b6 Bb2 Bb7 Qe2 c5 Rfd1")).toBe("cxd4");
+    expect(from(strike, "b3 b6 Bb2 Bb7 Re1 c5 dxc5")).toBe("Nxc5");
+    // Once the middle has changed there is no arrow for a later take.
+    expect(from(strike, "b3 b6 Bb2 Bb7 Qe2 c5 cxd5 exd5 Rac1")).not.toBe("cxd4");
+    // They don't take back. Their knight still there: take it. Four of theirs on our pawn: it takes on.
+    // Three: the pawn beside it holds it.
+    expect(from(strike, "b3 b6 Bb2 Bb7 Qe2 c5 h3 cxd4 Rfd1")).toBe("dxc3");
+    expect(from(strike, "b3 b6 Bb2 Bb7 Qc2 c5 Qd1 cxd4 Ne2")).toBe("dxe3");
+    expect(from(strike, "b3 b6 Bb2 Bb7 Qe2 c5 h3 cxd4 Nb5")).toBe("dxe3");
+    expect(from(strike, "b3 b6 Bb2 Bb7 Qe2 c5 h3 cxd4 Nb1")).toBe("e5");
+    expect(from(strike, "b3 b6 Bb2 Bb7 Qe2 c5 h3 cxd4 Na4")).toBe("e5");
+  });
+
+  it("lesson 9: no strike with their knight already in the middle, and their middle push is taken first", () => {
+    expect(from(strike, "b3 b6 Bb2 Bb7 Ne5")).not.toBe("c5");
+    expect(from(strike, "Qe2 b6 e4")).toBe("dxe4");
+  });
+
+  it("the door pawn's take-back line fits the pawns", () => {
+    // Helper pawn still home: it "stays home on guard"; already struck: the door pawn "holds the middle".
+    expect(praise("d4 d5 c4 c6 Nf3 Nf6 e3 Bf5 Nc3 e6 cxd5", "exd5")).toBe("slav-defense.praise.helper-stays");
+  });
+
+  it("goals: the knight reached the middle; the helper pawn struck", () => {
+    const run = (n: OpeningNode, moves: string) => n.evaluateStructure(new Chess(after(moves, n.startingFen)), sanList(moves));
+    expect(run(middle, "Rc1 Ne4 h3 Nxc3 Bxc3 Be4").achieved).toBe(true);
+    expect(run(middle, "Rc1 Re8 h3 a5").achieved).toBe(false);
+    expect(run(strike, "b3 b6 Bb2 Bb7 Qe2 c5 Rfd1 cxd4").achieved).toBe(true);
+    expect(run(strike, "b3 b6 Bb2 Bb7 Qe2 Re8").achieved).toBe(false);
+  });
+});
+
+describe("free pieces", () => {
+  it("a piece takes a free piece on the edge or in the middle, not the pawn that would leave its post", () => {
+    expect(hint("d4 d5 c4 c6 Bh6")).toBe("Nxh6");
+    expect(hint("d4 d5 c4 c6 Nc3 Nf6 Nf3 e6 e3 Nbd7 Bd3 Be7 O-O O-O Be4")).toBe("Nxe4");
+    // A pawn pushed into the middle is still taken by the center pawn.
+    expect(hint("d4 d5 c4 c6 Nc3 Nf6 Nf3 e6 e3 Nbd7 Bd3 Be7 O-O O-O e4")).toBe("dxe4");
+  });
+
+  it("a piece that lands on the center square is taken by the door pawn too", () => {
+    expect(hint("d4 d5 c4 c6 Nf3 Nf6 e3 Bf5 Nc3 e6 Be2 h6 O-O Nbd7 b3 Bd6 Bb2 O-O Nxd5")).toBe("exd5");
   });
 });
 

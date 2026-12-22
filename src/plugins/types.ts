@@ -106,6 +106,15 @@ export interface OpeningNode {
   bossPersonas: Persona[];
   /** Move lists from the node start that `npm run validate` checks with Stockfish (player moves must be sound). */
   engineCheckedLines: string[];
+  /**
+   * A calm choice: the plan's usual move in a position where the engine's first choice is a
+   * line the opening deliberately does not teach (a pawn grab that takes only-moves to hold).
+   * The coach grades such a move as a good one unless it is a blunder-sized loss or leaves the
+   * player below THRESHOLDS.calmFloor; `npm run validate` holds the taught lines to less than a
+   * slip and the same floor.
+   * An exception to "within 45 of the best move": keep it narrow, and say why in the plugin.
+   */
+  isCalmChoice?: (before: Chess, moveSan: string) => boolean;
   /** Extra lines this node's predicates can say (habit traps, etc.), so the voice build records them. */
   extraLines?: VoiceLine[];
 }

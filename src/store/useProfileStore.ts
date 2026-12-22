@@ -92,10 +92,16 @@ export interface Profile {
   beltPending: BeltId | null;
   /** Belts earned, oldest first (for the parent). */
   beltHistory: { id: BeltId; at: string }[];
+  /**
+   * Ids of openings this player has put away (parent area). A list of what is hidden,
+   * not of what is shown, so a newly installed opening appears by default. Progress in
+   * a hidden opening is kept; see store/openings.ts for what reads this.
+   */
+  hiddenOpenings: string[];
 }
 
 export interface ProfilesState {
-  v: 4;
+  v: 5;
   activeId: string;
   profiles: Profile[];
 }
@@ -109,10 +115,10 @@ export const MAX_MISSED = 100;
 export const CREST_IDS = ["rocket", "cat", "turtle", "rabbit", "bird", "fish", "zap", "dog"] as const;
 
 export function newProfile(id: string, name: string, level: Level = "starter", crest = "rocket"): Profile {
-  return { id, name, crest, level, xp: 0, nodes: {}, threatStreak: 0, recentBoss: [], missed: [], cards: {}, days: [], unlockAll: false, stats: emptyStats(), belt: "white", beltPending: null, beltHistory: [] };
+  return { id, name, crest, level, xp: 0, nodes: {}, threatStreak: 0, recentBoss: [], missed: [], cards: {}, days: [], unlockAll: false, stats: emptyStats(), belt: "white", beltPending: null, beltHistory: [], hiddenOpenings: [] };
 }
 
-const DEFAULTS: ProfilesState = { v: 4, activeId: "p1", profiles: [newProfile("p1", "Player 1")] };
+const DEFAULTS: ProfilesState = { v: 5, activeId: "p1", profiles: [newProfile("p1", "Player 1")] };
 
 /** Saved data up to v3 called the player's side `kidColor`. Reads either name, writes `playerColor`. */
 export function withPlayerColor<T extends { playerColor: "w" | "b" }>(saved: T): T {
@@ -124,7 +130,8 @@ export function withPlayerColor<T extends { playerColor: "w" | "b" }>(saved: T):
  * v1 (Milestone 1) had one profile without levels, misses or cards; v2 had no
  * stats or belts; v3 named the player's side `kidColor` in misses and cards.
  * Older profiles start at white with play days counted from `days`; past lessons
- * count at once, so a player may earn a belt on first open. Nothing is dropped.
+ * count at once, so a player may earn a belt on first open. v4 had no
+ * `hiddenOpenings`: every opening stays shown. Nothing is dropped.
  */
 export function migrateProfiles(raw: unknown): ProfilesState | null {
   if (!raw || typeof raw !== "object") return null;
@@ -135,10 +142,12 @@ export function migrateProfiles(raw: unknown): ProfilesState | null {
     const stats = { ...emptyStats(), playDays: base.days.length, ...(p.stats ?? {}) };
     const missed = base.missed.map(withPlayerColor);
     const cards = Object.fromEntries(Object.entries(base.cards).map(([id, c]) => [id, withPlayerColor(c)]));
-    return withBelt({ ...base, stats, missed, cards });
+    const hidden: unknown = p.hiddenOpenings;
+    const hiddenOpenings = Array.isArray(hidden) ? [...new Set(hidden.filter((id): id is string => typeof id === "string" && !!id))] : [];
+    return withBelt({ ...base, stats, missed, cards, hiddenOpenings });
   });
   const activeId = profiles.some((p) => p.id === r.activeId) ? r.activeId! : profiles[0].id;
-  return { v: 4, activeId, profiles };
+  return { v: 5, activeId, profiles };
 }
 
 
@@ -249,6 +258,22 @@ export function setLevel(id: string, level: Level) {
 
 export function setUnlockAll(id: string, unlockAll: boolean) {
   updateProfile(id, (p) => ({ ...p, unlockAll }));
+}
+
+/**
+ * Put an opening away for one player, or bring it back (parent area). `allOpeningIds`
+ * is every installed opening: the last one showing can't be hidden, and ids of
+ * openings that are no longer installed are dropped from the list.
+ */
+export function setOpeningHidden(id: string, openingId: string, hidden: boolean, allOpeningIds: readonly string[]) {
+  updateProfile(id, (p) => {
+    const was = new Set(p.hiddenOpenings.filter((o) => allOpeningIds.includes(o)));
+    if (hidden === was.has(openingId) || !allOpeningIds.includes(openingId)) return p;
+    if (hidden) was.add(openingId);
+    else was.delete(openingId);
+    if (was.size >= allOpeningIds.length) return p;
+    return { ...p, hiddenOpenings: allOpeningIds.filter((o) => was.has(o)) };
+  });
 }
 
 export function deleteMissed(id: string, missedId: string) {

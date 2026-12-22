@@ -22,6 +22,8 @@ import { CrestBadge } from "../profile/CrestBadge.tsx";
 import { CRESTS } from "../profile/crests.ts";
 import { LEVEL_ORDER, levelBlurb, shortDate } from "./labels.ts";
 import { MissedPositions } from "./MissedPositions.tsx";
+import { OpeningPicker } from "./OpeningPicker.tsx";
+import { isOpeningShown } from "../../store/openings.ts";
 import { Section, Toggle, type ConfirmRequest } from "./ui.tsx";
 
 const CROWN_COLOR: Record<CrownKind, string> = { none: "text-slate-700", bronze: "text-orange-400", silver: "text-slate-200", gold: "text-amber-300" };
@@ -114,6 +116,8 @@ export function PlayerPanel({
         </p>
       </Section>
 
+      <OpeningPicker profile={profile} />
+
       <Section title="Lessons and warm-up">
         <div className="flex flex-col gap-3">
           <Toggle
@@ -185,7 +189,10 @@ export function PlayerPanel({
         <div className="grid gap-4 md:grid-cols-2">
           {PLUGINS.map((plugin) => (
             <div key={plugin.id}>
-              <h3 className="mb-2 text-lg font-black">{plugin.title}</h3>
+              <h3 className="mb-2 text-lg font-black">
+                {plugin.title}
+                {!isOpeningShown(PLUGINS, profile, plugin.id) && <span className="ml-2 text-sm font-bold text-slate-400">(turned off)</span>}
+              </h3>
               <ol className="flex flex-col gap-1">
                 {plugin.nodes.map((node, i) => {
                   const n = profile.nodes[node.id];

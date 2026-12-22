@@ -24,6 +24,13 @@ src/plugins/openings/<id>/
    10–20 cp with the hash state, so a 40 cp move can fail `validate` later. Also look at
    the top 5 replies. A sound-looking plan move can be a trap in one branch (the London
    found several, noted in its `index.ts`).
+   One declared exception: `isCalmChoice` on a node. Where the engine's first choice is a
+   line the opening deliberately does not teach (a pawn grab that needs a run of only-moves),
+   the plan's usual move may be marked calm. `validate` then holds it to less than a slip
+   (95 cp) and to leaving the player no worse than −60; the coach grades it as a good move
+   within the same floor. Keep the predicate as narrow as the position that needs it, say
+   in `index.ts` what was measured, and test that it is false everywhere else (the Slav's
+   early-bishop lesson is the model).
 3. **Write `index.ts`.**
    - `id` (kebab-case), `order`, `playerColor`, `repertoireSlot`, `accentTheme`,
      `fallbackIcon`, `introVoice`, `explorer` (a baked file in `public/data/explorer/`),
@@ -37,8 +44,10 @@ src/plugins/openings/<id>/
    - Keep `shortLabel` to about nine letters and an opening to nine lessons at most: the home
      screen shows an opening as one row of tiles (they narrow from 84 to 66 px to fit), and a
      tenth tile wraps to a second line on an iPad in landscape.
-     Four openings fill one iPad screen (`e2e/home.spec.ts` checks it); a fifth needs a
-     per-player opening picker first.
+     Four openings fill one iPad screen (`e2e/home.spec.ts` checks it). With a fifth, players
+     turn off the ones they are not studying (Settings → Openings, per player); a new opening
+     shows for everyone by default. Core code must read `shownOpenings()` from
+     `src/store/openings.ts`, not the whole registry, wherever a player chooses or reviews.
    - Nodes: ids are `<plugin-id>.<name>`. `startingFen` is usually `START_FEN`. Use
      `after(...)` for a later start, and `leadInOpponentMoveSan` for Black nodes.
    - `blueprintSteps`: legal from `startingFen`. Voice only on the moves that matter.

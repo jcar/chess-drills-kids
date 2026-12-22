@@ -1,6 +1,7 @@
 // Tournament Warm-up (SPEC §7.5): a 3-minute mixed run the parent starts before a
-// tournament game. Free-Piece Hunts alternate with review drills from every world
-// (both colours), so the player is warm at spotting free pieces AND at their plans.
+// tournament game. Free-Piece Hunts alternate with review drills from every opening
+// the player has showing (both colours), so the player is warm at spotting free pieces
+// AND at their plans.
 // Drills here don't touch the Shield Check schedule.
 
 import { Trophy, Zap } from "lucide-react";
@@ -10,6 +11,7 @@ import { getEngine } from "../../engine/StockfishWorkerClient.ts";
 import { SESSION, WARMUP } from "../../lines/warmups.ts";
 import { PLUGINS, findNode } from "../../plugins/registry.ts";
 import { drillPool, interleave, shuffled, type DrillPosition } from "../../review/drills.ts";
+import { shownOpenings } from "../../store/openings.ts";
 import { addXp, useActiveProfile } from "../../store/useProfileStore.ts";
 import { useLocalStore } from "../../store/localStore.ts";
 import { FREE_PIECE, puzzlePosition, type Puzzle } from "../../warmups/puzzles.ts";
@@ -27,7 +29,7 @@ export function TournamentWarmup({ onExit }: { onExit: () => void }) {
   const startFree = playerWarmups(useLocalStore(warmupStore), profile.id).free;
   const [items] = useState<Item[]>(() => {
     const puzzles = [...FREE_PIECE.slice(startFree % FREE_PIECE.length), ...FREE_PIECE.slice(0, startFree % FREE_PIECE.length)].map((puzzle): Item => ({ kind: "puzzle", puzzle }));
-    const drills = shuffled(drillPool(PLUGINS, (id) => !!profile.nodes[id]?.completed)).map((drill): Item => ({ kind: "drill", drill }));
+    const drills = shuffled(drillPool(shownOpenings(PLUGINS, profile), (id) => !!profile.nodes[id]?.completed)).map((drill): Item => ({ kind: "drill", drill }));
     return interleave(puzzles, drills);
   });
   const [index, setIndex] = useState(0);

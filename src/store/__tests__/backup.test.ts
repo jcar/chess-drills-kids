@@ -14,7 +14,8 @@ function sample(): ProfilesState {
   a.missed = [{ id: "m1", fen: after("d4 d5 Bf4"), playerColor: "w", kind: "missed-gift", playedSan: "e3", bestSan: "Bxc7", nodeId: "some-world.lesson-1", at: "2026-12-02T10:00:00.000Z" }];
   a.cards = { c1: { id: "c1", source: "drill", fen: after("d4"), playerColor: "b", nodeId: "n", fsrs: { due: "2026-12-03T00:00:00.000Z" } } };
   a.unlockAll = true;
-  return { v: 4, activeId: "k2", profiles: [a, newProfile("k2", "Test Player B", "starter", "turtle")] };
+  a.hiddenOpenings = ["some-world"];
+  return { v: 5, activeId: "k2", profiles: [a, newProfile("k2", "Test Player B", "starter", "turtle")] };
 }
 
 describe("backup", () => {
@@ -25,6 +26,20 @@ describe("backup", () => {
     expect(res).toEqual({ ok: true, state: sample() });
   });
 
+  it("accepts a v4 backup (no hidden openings) and drops a broken hidden list", () => {
+    const v4 = JSON.parse(JSON.stringify(sample())) as { v: number; profiles: Record<string, unknown>[] };
+    v4.v = 4;
+    delete v4.profiles[0].hiddenOpenings;
+    v4.profiles[1].hiddenOpenings = ["some-world", 7, "", null];
+    const res = parseBackup(v4);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.state.v).toBe(5);
+    expect(res.state.profiles[0].hiddenOpenings).toEqual([]);
+    expect(res.state.profiles[0].nodes).toEqual(sample().profiles[0].nodes);
+    expect(res.state.profiles[1].hiddenOpenings).toEqual(["some-world"]);
+  });
+
   it("names the file by local date", () => {
     expect(backupFilename(new Date(2026, 11, 3))).toBe("opening-quest-backup-2026-12-03.json");
   });
@@ -33,7 +48,7 @@ describe("backup", () => {
     const res = parseBackup({ v: 1, activeId: "p1", profiles: [{ id: "p1", name: "Test Player A", xp: 40, nodes: {} }] });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.state.v).toBe(4);
+    expect(res.state.v).toBe(5);
     expect(res.state.profiles[0]).toMatchObject({ name: "Test Player A", xp: 40, level: "starter", missed: [], cards: {}, unlockAll: false });
   });
 
@@ -44,7 +59,7 @@ describe("backup", () => {
     expect(parseBackup({ version: 1, levels: {} }).ok).toBe(false); // another app's progress file
     expect(parseBackup({ kind: "something-else", version: 1, data: sample() }).ok).toBe(false);
     expect(parseBackup({ kind: BACKUP_KIND, version: 99, data: sample() }).ok).toBe(false);
-    expect(parseBackup({ v: 5, profiles: sample().profiles }).ok).toBe(false);
+    expect(parseBackup({ v: 6, profiles: sample().profiles }).ok).toBe(false);
     expect(parseBackup({ v: 2, activeId: "x", profiles: [] }).ok).toBe(false);
   });
 

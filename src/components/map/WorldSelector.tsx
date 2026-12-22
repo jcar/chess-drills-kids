@@ -1,13 +1,16 @@
 // Home: one row per installed opening (all open from day 1, since the players
 // play both colours every tournament): its name and progress, then its lessons
-// as a path of tiles. Three openings fit one iPad screen; more scroll.
+// as a path of tiles. Four openings fit one iPad screen; more scroll. A player sees
+// the openings they have not put away in the parent area (store/openings.ts).
 
 import { ArtImage } from "../ArtImage.tsx";
-import { Castle, Crown, Lock, Shield, Star, Swords, type LucideIcon } from "lucide-react";
+import { Crown, Lock, Star, Swords } from "lucide-react";
 import { PLUGINS } from "../../plugins/registry.ts";
 import type { OpeningPlugin } from "../../plugins/types.ts";
 import { speak } from "../../audio/VoiceCoach.ts";
 import { ProfileBar } from "../profile/ProfileBar.tsx";
+import { shownOpenings } from "../../store/openings.ts";
+import { FALLBACK_ICONS, SIDE_LABEL } from "./openingMeta.ts";
 import { clearBeltPending, isNodeUnlocked, useActiveProfile, useLevelConfig, type Crown as CrownKind, type Profile } from "../../store/useProfileStore.ts";
 import { useState } from "react";
 import { nextBeltProgress } from "../../game/belts.ts";
@@ -15,9 +18,8 @@ import { BOSS_NODE_IDS } from "../../plugins/registry.ts";
 import { BeltCeremony } from "../belts/BeltCeremony.tsx";
 import { BeltKnot } from "../belts/BeltKnot.tsx";
 import { BeltScreen } from "../belts/BeltScreen.tsx";
+import { BELT_NAME } from "../belts/goalText.ts";
 import { TodayButton } from "../session/TodayButton.tsx";
-
-const FALLBACK_ICONS: Record<OpeningPlugin["fallbackIcon"], LucideIcon> = { castle: Castle, shield: Shield, swords: Swords, crown: Crown, star: Star };
 
 const ACCENT = {
   emerald: { ring: "ring-emerald-400", bg: "bg-emerald-500", grad: "from-emerald-600/40", bar: "bg-emerald-400" },
@@ -27,13 +29,6 @@ const ACCENT = {
 } as const;
 
 const CROWN_COLOR: Record<CrownKind, string> = { none: "", bronze: "text-orange-400", silver: "text-slate-200", gold: "text-amber-300" };
-
-const SIDE_LABEL: Record<OpeningPlugin["repertoireSlot"], string> = {
-  "white-main": "White",
-  "black-vs-e4": "Black vs e4",
-  "black-vs-d4": "Black vs d4",
-  bonus: "Bonus",
-};
 
 export function WorldSelector({ onOpen }: { onOpen: (nodeId: string) => void }) {
   const profile = useActiveProfile();
@@ -55,15 +50,24 @@ export function WorldSelector({ onOpen }: { onOpen: (nodeId: string) => void }) 
             data-testid="belt-chip"
           >
             <BeltKnot belt={profile.belt} size={48} />
-            {next && (
-              <div className="flex gap-1" aria-hidden>
-                {next.goals.map((g) => (
-                  <div key={g.kind} className={`h-3 w-3 rounded-full ${g.done ? "bg-emerald-400" : "bg-slate-600"}`} />
-                ))}
-              </div>
-            )}
+            {/* For readers: which belt this is and how far the next one is. The dots say the same in pictures. */}
+            <span className="flex flex-col items-start gap-1 leading-none" aria-hidden>
+              <span className="text-sm font-extrabold lg:text-base">{BELT_NAME[profile.belt]} belt</span>
+              {next && (
+                <span className="flex items-center gap-1.5">
+                  <span className="flex gap-1">
+                    {next.goals.map((g) => (
+                      <span key={g.kind} className={`h-2.5 w-2.5 rounded-full ${g.done ? "bg-emerald-400" : "bg-slate-600"}`} />
+                    ))}
+                  </span>
+                  <span className="hidden text-xs font-bold text-slate-300 lg:inline">
+                    {doneGoals} of {next.goals.length} to {BELT_NAME[next.belt.id]}
+                  </span>
+                </span>
+              )}
+            </span>
             <span className="sr-only">{doneGoals} goals done</span>
-            <span className="ml-1 flex items-center gap-1 border-l border-white/15 pl-3 text-lg font-extrabold" aria-label="experience points">
+            <span className="flex items-center gap-1 border-l border-white/15 pl-2 text-lg font-extrabold lg:ml-1 lg:pl-3" aria-label="experience points">
               <Star size={20} className="fill-amber-400 text-amber-400" /> {profile.xp}
             </span>
           </button>
@@ -71,7 +75,7 @@ export function WorldSelector({ onOpen }: { onOpen: (nodeId: string) => void }) 
           <TodayButton />
         </header>
         <div className="grid gap-2.5 px-2 py-3 md:px-4">
-          {PLUGINS.map((plugin) => (
+          {shownOpenings(PLUGINS, profile).map((plugin) => (
             <OpeningRow key={plugin.id} plugin={plugin} profile={profile} notation={notation} onOpen={onOpen} />
           ))}
         </div>

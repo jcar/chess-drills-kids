@@ -94,6 +94,35 @@ export function nextBeltProgress(p: Profile, bossNodeIds: string[]): { belt: Bel
   };
 }
 
+/** Where a belt stands for this player: worn before, worn now, the one being worked on, or further off. */
+export type BeltState = "earned" | "current" | "next" | "later";
+
+export interface BeltProgress {
+  belt: Belt;
+  state: BeltState;
+  goals: GoalProgress[];
+  /** Goals finished (all of them for a belt already earned). */
+  done: number;
+  /** When it was earned, if the app saw that (white, and belts from a restored backup, have no date). */
+  earnedAt: string | null;
+}
+
+/**
+ * Any belt, for the belt screen: its goals and how far along each is. A belt already
+ * earned shows every goal as done; a later belt shows what already counts toward it.
+ */
+export function beltProgress(p: Profile, id: BeltId, bossNodeIds: string[]): BeltProgress {
+  const i = beltIndex(id);
+  const now = beltIndex(p.belt);
+  const state: BeltState = i < now ? "earned" : i === now ? "current" : i === now + 1 ? "next" : "later";
+  const belt = BELTS[i];
+  const goals = belt.goals.map((g) => {
+    const have = i <= now ? g.n : Math.min(g.n, goalCount(g.kind, p, bossNodeIds));
+    return { ...g, have, done: have >= g.n };
+  });
+  return { belt, state, goals, done: goals.filter((g) => g.done).length, earnedAt: p.beltHistory.find((h) => h.id === id)?.at ?? null };
+}
+
 /** The belt this profile has now earned (may skip ahead if a parent restored a backup). */
 export function earnedBelt(p: Profile, bossNodeIds: string[]): BeltId {
   let i = beltIndex(p.belt);

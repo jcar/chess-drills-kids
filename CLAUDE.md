@@ -24,7 +24,9 @@ parent gate). Copy and adapt; never import across repos.
   `ThreatTranslator` (finite, pre-recorded line set).
 - `src/game/levels.ts`: one settings object per level. A feature for readers hangs off a level
   flag (`captions`, `notation`, `autoClue`), never off a separate "adult mode".
-- `src/audio/`: `SoundEngine` (Web Audio), `VoiceCoach` (plays recorded clips).
+- `src/audio/`: `SoundEngine` (Web Audio), `VoiceCoach` (plays recorded clips, and nothing else).
+- `src/store/openings.ts`: which openings a player sees (`shownOpenings`). Each player can turn
+  openings off in Settings; anything a player chooses from or reviews reads this, not the registry.
 - `scripts/assets/`: build-time Gemini pipeline. `scripts/lib/engine.ts`: Node Stockfish for validation.
 
 ## Rules
@@ -41,8 +43,11 @@ parent gate). Copy and adapt; never import across repos.
 - **Every line the coach says is a `{ voiceId, voiceText }` of ≤ 14 words with a recorded clip.**
   New or changed lines need `npm run assets -- --only=line/` then `npm run assets:build`.
   Text that is only shown at Advanced (book names, the move list) is not spoken and needs no clip.
+- **The device's built-in voice is never used.** No `speechSynthesis` anywhere in `src/` (a test
+  scans for it). A clip that will not play is retried once, then the line passes in silence.
 - Positions are move lists (`after("d4 d5 Bf4")`), never hand-typed FENs.
-- Lesson lines must pass the engine check in `npm run validate`.
+- Lesson lines must pass the engine check in `npm run validate` (within 45 cp of the best move).
+  The one declared exception is a node's `isCalmChoice`: see `docs/ADDING_AN_OPENING_PLUGIN.md`.
 - Never read localStorage during render; use `createLocalStore` + `useLocalStore`.
 - `public/stockfish/` is copied from the `stockfish` package by `scripts/copy-stockfish.mjs`
   (GPL, shipped unmodified with its license).

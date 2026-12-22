@@ -64,6 +64,8 @@ export const THRESHOLDS = {
   giftDrop: 120,
   /** cp lost that makes ignoring a recapture a miss. */
   recapture: 80,
+  /** A node's calm choice (OpeningNode.isCalmChoice) counts as a good move only if it leaves the player no worse than this. */
+  calmFloor: -60,
 } as const;
 
 /** Mate scores are clamped so "missed mate in 3 but still crushing" isn't 9000 cp lost. */
@@ -88,13 +90,19 @@ export interface ClassifyInput {
   habit: HabitTrapMatch | null;
   principle: VoiceLine | null;
   isTheme: boolean;
+  /**
+   * The node calls this plan move a calm choice (it passes up a line the opening does not teach):
+   * it counts as sound unless it is a blunder-sized loss or leaves the player below the floor.
+   */
+  calm?: boolean;
   stage: Stage;
 }
 
 /** The decision table, pure so it can be tested without an engine. Order matters. */
 export function classify(f: ClassifyInput): { verdict: Verdict; undo: boolean } {
   const practice = f.stage === "guided" || f.stage === "recall";
-  const loss = f.cpLoss;
+  const calm = !!f.calm && f.isTheme && f.cpLoss < THRESHOLDS.blunder && f.playedCp >= THRESHOLDS.calmFloor;
+  const loss = calm ? Math.min(f.cpLoss, THRESHOLDS.sound) : f.cpLoss;
   if (f.playedMates) return { verdict: "great", undo: false };
   if (f.isCapture && f.opponentDropCp >= THRESHOLDS.giftDrop && loss <= THRESHOLDS.gift) return { verdict: "gift", undo: false };
   const allowsMate = isMateScore(f.playedCp) && f.playedCp < 0 && !(isMateScore(f.bestCp) && f.bestCp < 0);
@@ -309,6 +317,7 @@ export async function gradeMove(engine: EngineLike, fenBefore: string, uci: stri
     habit,
     principle,
     isTheme,
+    calm: isTheme && !!node?.isCalmChoice?.(new Chess(fenBefore), move.san),
     stage: ctx.stage,
   });
 

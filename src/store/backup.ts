@@ -116,6 +116,8 @@ function cleanProfile(p: Record<string, unknown>): Partial<Profile> {
   out.cards = cleanCards(p.cards);
   out.days = Array.isArray(p.days) ? p.days.filter((d): d is string => typeof d === "string" && DAY.test(d)).slice(-60) : [];
   out.unlockAll = p.unlockAll === true;
+  // Openings put away (v5 on). Missing in older backups: everything shows.
+  if (Array.isArray(p.hiddenOpenings)) out.hiddenOpenings = p.hiddenOpenings.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 64).slice(0, 64);
   // Stats and belts (v3 on). Missing in older backups: migrateProfiles fills them in.
   if (isObj(p.stats)) {
     const st = emptyStats();
@@ -132,7 +134,7 @@ function cleanProfile(p: Record<string, unknown>): Partial<Profile> {
 
 /**
  * Accept a backup only if it looks like our profiles: either a BackupFile or a bare
- * ProfilesState (v1–v4). Every profile needs a string id and name; ids must be unique.
+ * ProfilesState (v1–v5). Every profile needs a string id and name; ids must be unique.
  */
 export function parseBackup(raw: unknown): RestoreResult {
   if (!isObj(raw)) return { ok: false, error: "That file isn't an Opening Quest backup." };
@@ -143,7 +145,7 @@ export function parseBackup(raw: unknown): RestoreResult {
     body = raw.data;
   }
   if (!isObj(body) || !Array.isArray(body.profiles)) return { ok: false, error: "That file isn't an Opening Quest backup." };
-  if (typeof body.v === "number" && body.v > 4) return { ok: false, error: "That backup is from a newer version of the app. Update the app first." };
+  if (typeof body.v === "number" && body.v > 5) return { ok: false, error: "That backup is from a newer version of the app. Update the app first." };
   if (!body.profiles.length) return { ok: false, error: "That backup has no profiles in it." };
   const profiles: Partial<Profile>[] = [];
   for (const p of body.profiles) {
@@ -153,7 +155,7 @@ export function parseBackup(raw: unknown): RestoreResult {
     profiles.push(cleanProfile(p));
   }
   if (new Set(profiles.map((p) => p.id)).size !== profiles.length) return { ok: false, error: "That backup lists the same profile twice." };
-  const state = migrateProfiles({ v: 4, activeId: body.activeId, profiles });
+  const state = migrateProfiles({ v: 5, activeId: body.activeId, profiles });
   return state ? { ok: true, state } : { ok: false, error: "That file isn't an Opening Quest backup." };
 }
 

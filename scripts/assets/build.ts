@@ -116,6 +116,11 @@ async function main() {
   writeFileSync(ART_INDEX, JSON.stringify(index, null, 2) + "\n");
   const keys = [...new Set(voiced)].sort();
   writeFileSync("src/generated/voice.json", JSON.stringify(keys) + "\n");
+  // Clips for lines the app no longer says (a reworded or removed line) are not shipped.
+  const wanted = new Set(keys);
+  const stale = readdirSync("public/voice").filter((f) => f.endsWith(".m4a") && !wanted.has(f.slice(0, -4)));
+  for (const f of stale) rmSync(join("public/voice", f));
+  if (stale.length) console.log(`Removed ${stale.length} clips no line uses any more.`);
   const total = ["public/art", "public/voice"].flatMap((d) => readdirSync(d).map((f) => join(d, f))).reduce((n, f) => n + statSync(f).size, 0);
   console.log(`Voice: ${keys.length} clips (${missing} lines not recorded yet). Art: ${Object.keys(index).length}. Shipped: ${(total / 1024 / 1024).toFixed(1)} MB`);
 }

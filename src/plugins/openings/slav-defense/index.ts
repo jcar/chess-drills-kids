@@ -33,17 +33,30 @@
 //     the strike, …exd4 (0–29) unless a pawn on b4 backs the pusher (then only …a5 is
 //     good, so the bot is steered off that).
 //   - An early bishop (Bf4 or Bg5 while their door pawn is at home and their side pawn
-//     still on c4; one game in five): only …dxc4 holds within 45, followed by only-moves
-//     with …b5. Too sharp for this app (calm lines only), so it is not taught and the bot
-//     is steered off it in every lesson. Same for the Exchange with Bg5 before …e6
-//     (…e6 costs 44; best is …Ne4).
+//     still on c4; one game in five). The engine's move is …dxc4 (the side pawn really is
+//     loose), but holding it takes …b5 and then a different only-move against each try
+//     (…Qb6, …b4, …e6 or …Bb4 after a4); the other try, …Ne4 against Bg5, is within 26
+//     and then turns into queen-and-knight tactics where the simple follow-ups lose
+//     60–110. Both are too sharp for this app (calm lines only). Lesson 4.7 teaches the
+//     calm choice instead: the same wall, door first (…e6), then …Be7 against the
+//     bishop on g5 and …Bd6 (offer the trade) against the one on f4. That one move costs
+//     59–77 against the grab and leaves Black 0.3–0.5 behind, where a normal game
+//     starts; every hint after it, across 220 positions of the real-games tree, is back
+//     within 45. It is declared with `isCalmChoice` (types.ts), so the coach grades it as
+//     a good move and validate holds it to the wider limit. Lessons 4.1–4.6 still steer
+//     the bot off the early bishop; 4.7 steers it on.
+//     With their bishop already on f4 the poke against a pushed pawn fails (54–90, and
+//     up to 278 after a second poke), so there the plan just keeps building; and if their
+//     knight jumps in between the two bishops (Ne5) only castling is hinted (…Nbd7 walks
+//     into a pawn push at our bishop and lost 210–232).
+//     The Exchange with Bg5 before …e6: …e6 costs 44 (best is …Ne4).
 //   - 3.Nc3 e6 (door before knight) was rejected: 4.e4 is a real gambit there.
 
 import type { Square } from "chess.js";
 import type { BlueprintStep, BranchBias, DrawableShape, OpeningNode, OpeningPlugin, VoiceLine } from "../../types.ts";
-import { START_FEN } from "../../../chess/position.ts";
+import { START_FEN, after } from "../../../chess/position.ts";
 import { assets } from "./assets.ts";
-import { LINES, isSlavMove, planLines, slavHints, slavPraise, slavStructure } from "./predicates.ts";
+import { LINES, isSlavCalm, isSlavMove, planLines, slavHints, slavPlanStructure, slavPraise, slavStructure } from "./predicates.ts";
 
 const v = (voiceId: string, voiceText: string): VoiceLine => ({ voiceId: `slav-defense.${voiceId}`, voiceText });
 
@@ -595,6 +608,217 @@ const slavBossArena: OpeningNode = {
   extraLines: planLines,
 };
 
+// --- 4.7 The Bishop Comes Early ---------------------------------------------------
+
+const EARLY = {
+  bf4: v("early.bf4", "Surprise! Their bishop comes out before their door pawn moves."),
+  bait: v("early.bait", "Their side pawn is bait. Leave it, and close the door!"),
+  queenBack: v("early.queen-back", "They traded. Your queen takes back and stands in the middle."),
+  outro: v("early.outro", "Early bishop? Same wall! Close the door, offer the trade, castle."),
+  guided: v("early.guided", "Your turn! Their bishop comes early. Build your wall anyway."),
+  recall: v("early.recall", "No hints now. Stay calm when their bishop comes early!"),
+};
+
+export const EARLY_DRILLS: Drill[] = [
+  ["d4 d5 c4 c6 Nc3 Nf6 Bg5 e6 e3", "Be7"],
+  ["d4 d5 c4 c6 Nf3 Nf6 Bg5 e6 e3", "Be7"],
+  ["d4 d5 c4 c6 Nc3 Nf6 Bg5 e6 Bxf6", "Qxf6"],
+  ["d4 d5 c4 c6 Nc3 Nf6 Bf4 e6 e3", "Bd6"],
+  ["d4 d5 c4 c6 Nc3 Nf6 Bf4 e6 e3 Bd6 Bxd6", "Qxd6"],
+  ["d4 d5 c4 c6 Nf3 Nf6 Bf4 e6 e3 Bd6 Nc3", "Bxf4"],
+  ["d4 d5 c4 c6 Nc3 Nf6 Bg5 e6 e3 Be7 Nf3", "O-O"],
+];
+
+const theBishopComesEarly: OpeningNode = {
+  id: "slav-defense.the-bishop-comes-early",
+  order: 7,
+  title: "The Bishop Comes Early",
+  bookName: "4.Bg5 or 4.Bf4 before e3: …e6, not …dxc4",
+  shortLabel: "Early",
+  kind: "concept",
+  startingFen: START_FEN,
+  leadInOpponentMoveSan: "d4",
+  blueprintSteps: [
+    step("d4"),
+    step("d5", arrow("d7", "d5")),
+    step("c4"),
+    step("c6", arrow("c7", "c6")),
+    step("Nc3"),
+    step("Nf6", arrow("g8", "f6")),
+    step("Bf4", arrow("c1", "f4", "crimson"), EARLY.bf4),
+    step("e6", [...arrow("e7", "e6", "gold"), { orig: "c4", brush: "crimson" }], EARLY.bait),
+    step("e3"),
+    step("Bd6", [...arrow("f8", "d6", "gold"), ...arrow("d6", "f4", "gold")], LINES.offerTrade),
+    step("Bxd6"),
+    step("Qxd6", arrow("d8", "d6", "gold"), EARLY.queenBack),
+    step("Nf3"),
+    step("O-O", arrow("e8", "g8", "gold"), SHARED.castle),
+    step("Bd3"),
+    step("Nbd7", arrow("b8", "d7")),
+  ],
+  blueprintOutro: EARLY.outro,
+  guidedPrompt: EARLY.guided,
+  recallPrompt: EARLY.recall,
+  stageMoves: { guided: 5, recall: 6 },
+  // The one lesson where the bishop does come early: either knight, then either bishop square.
+  opponentBranchBiases: steer(
+    { at: "d4 d5 c4 c6", bonusesCp: { Nc3: 900, Nf3: 900 } },
+    { at: "d4 d5 c4 c6 Nc3 Nf6", bonusesCp: { Bg5: 900, Bf4: 900 } },
+    { at: "d4 d5 c4 c6 Nf3 Nf6", bonusesCp: { Bg5: 900, Bf4: 900 } },
+  ),
+  isThemeMove: isSlavMove,
+  isCalmChoice: isSlavCalm,
+  evaluateStructure: slavStructure("helper", "door-first"),
+  praise: slavPraise,
+  bossMoves: 12,
+  reviewDrills: EARLY_DRILLS.map(([position]) => position),
+  guidedHintShapes: slavHints,
+  bossPersonas: ["club-starter", "scholastic"],
+  engineCheckedLines: [
+    "d4 d5 c4 c6 Nc3 Nf6 Bf4 e6 e3 Bd6 Bxd6 Qxd6 Nf3 O-O Bd3 Nbd7",
+    "d4 d5 c4 c6 Nc3 Nf6 Bg5 e6 e3 Be7 Nf3 O-O Bd3 Nbd7 O-O h6 Bh4 b6",
+    "d4 d5 c4 c6 Nf3 Nf6 Bg5 e6 e3 Be7 Nc3 O-O Bd3 Nbd7",
+    "d4 d5 c4 c6 Nf3 Nf6 Bf4 e6 e3 Bd6 Bxd6 Qxd6 Nc3 O-O",
+    "d4 d5 c4 c6 Nc3 Nf6 Bf4 e6 Nf3 Bd6 e3 Bxf4 exf4 O-O",
+    "d4 d5 c4 c6 Nc3 Nf6 Bg5 e6 Bxf6 Qxf6 e3 Nd7",
+    "d4 d5 c4 c6 Nc3 Nf6 Bf4 e6 e3 Bd6 Bg3 O-O",
+    "d4 d5 c4 c6 Nf3 Nf6 Bf4 e6 e3 Bd6 Ne5 O-O",
+    "d4 d5 c4 c6 Nc3 Nf6 Bg5 e6 cxd5 exd5 e3 Be7 Bd3 O-O Nf3 Nbd7",
+    "d4 d5 c4 c6 Nc3 Nf6 Bg5 e6 Nf3 Be7 e3 O-O",
+    "d4 d5 c4 c6 Nc3 Nf6 Bf4 e6 c5 Nbd7",
+    ...drillLines(EARLY_DRILLS),
+  ],
+  extraLines: planLines,
+};
+
+// --- "What now?" lessons (4.8, 4.9) ---------------------------------------------------
+// Each starts from a setup the earlier lessons build, with White to move, and teaches the
+// next two or three moves. The real-games data ends before these positions (the bot plays
+// from its shallow search here), so every step was walked against the engine's plausible
+// replies instead (scratch tree walks, depth 16):
+//   - 4.8, the bishop got outside (…Bf5, …e6, …h6, …Nbd7, king's bishop out, castled):
+//     …Ne4 costs 0–26 against nine White moves, with the king's bishop on either square
+//     (against Nh4 the chased bishop steps back first; with a second knight covering e4
+//     the jump lost 73, so no arrow). If they take: with our bishop on d6 the center pawn
+//     takes back and chases their knight (0; the bishop taking lost 17–63), with it on e7
+//     the bishop takes (0–6). If they don't, …Nxc3 (0–31; not with their rook on e1, where
+//     a pin is better by 81) and then …Be4 (0–22, or the usual bishop trade if theirs
+//     stands on d3; not once their knight has left f3, when it lost 159). Supporting the
+//     knight with …Ndf6 instead was tried and lost up to 199 when their queen came to c2.
+//   - 4.9, the bishop waited (…e6, …Nbd7, …Be7, castled, then …b6 and …Bb7): …c5 costs
+//     0–16 against six White moves. If they take on d5, the door pawn takes back (0–19); if
+//     they wait, …cxd4 (0–4 on the next move; a move later, with the pawns changed, it lost
+//     60–97, so the step asks for the unchanged middle). After that there is no arrow.
+
+/** A blueprint from a later position: moves from `from`, with a line and arrows for some of them (by index). */
+function blueprintFrom(from: string, moves: string, say: Record<number, [VoiceLine, DrawableShape[]]>): BlueprintStep[] {
+  after(moves, from); // throws on a typo
+  return moves.split(/\s+/).map((moveSan, i) => step(moveSan, say[i]?.[1] ?? [], say[i]?.[0]));
+}
+
+// (The king's bishop is on d6 because that is where the plan puts it against b3: lesson 4.3.)
+const MIDDLE_START = after("d4 d5 c4 c6 Nf3 Nf6 e3 Bf5 Nc3 e6 Be2 h6 O-O Nbd7 b3 Bd6 Bb2 O-O");
+
+const MIDDLE = {
+  outro: v("middle.outro", "Knight in, trade, bishop in. The middle belongs to you!"),
+  guided: v("middle.guided", "Everyone is out. What now? Send your knight to the middle!"),
+  recall: v("middle.recall", "No hints now. Everyone is out, so where does your knight go?"),
+};
+
+export const MIDDLE_DRILLS: Drill[] = [
+  ["Rc1", "Ne4"],
+  ["h3", "Ne4"],
+  ["a4", "Ne4"],
+  ["Rc1 Ne4 Nxe4", "dxe4"],
+  ["Rc1 Ne4 h3", "Nxc3"],
+  ["Rc1 Ne4 h3 Nxc3 Bxc3", "Be4"],
+  ["Nh4", "Bh7"],
+];
+
+const knightToTheMiddle: OpeningNode = {
+  id: "slav-defense.knight-to-the-middle",
+  order: 8,
+  title: "Knight to the Middle",
+  bookName: "Middlegame: …Ne4, trade knights, then …Be4",
+  shortLabel: "Knight",
+  kind: "concept",
+  startingFen: MIDDLE_START,
+  blueprintSteps: blueprintFrom(MIDDLE_START, "Rc1 Ne4 h3 Nxc3 Bxc3 Be4", {
+    1: [LINES.knightMiddle, [...arrow("f6", "e4", "gold"), ...arrow("f5", "e4"), ...arrow("d5", "e4")]],
+    3: [LINES.tradeKnights, arrow("e4", "c3", "gold")],
+    5: [LINES.bishopMiddle, arrow("f5", "e4", "gold")],
+  }),
+  blueprintOutro: MIDDLE.outro,
+  guidedPrompt: MIDDLE.guided,
+  recallPrompt: MIDDLE.recall,
+  stageMoves: { guided: 3, recall: 4 },
+  // (Not the rook to the king's file: a pin on the knight is the best answer there, and that is another lesson.
+  // Not a pawn trade on move one either: with the door pawn gone the steps were not checked, so there is no arrow.)
+  opponentBranchBiases: [{ at: "", bonusesCp: { Rc1: 600, h3: 550, a4: 500, Qd2: 450, Re1: -500, cxd5: -700 } }],
+  isThemeMove: isSlavMove,
+  evaluateStructure: slavPlanStructure(MIDDLE_START, "knight-middle"),
+  praise: slavPraise,
+  bossMoves: 10,
+  reviewDrills: MIDDLE_DRILLS.map(([position]) => position),
+  guidedHintShapes: slavHints,
+  bossPersonas: ["club-starter", "scholastic", "tournament-challenger"],
+  engineCheckedLines: ["Rc1 Ne4 h3 Nxc3 Bxc3 Be4", "Rc1 Ne4 Bd3 Nxc3 Bxc3 Bxd3", "h3 Ne4 Nxe4 dxe4", "a4 Ne4 Nxe4 dxe4", "Bd3 Bxd3", ...drillLines(MIDDLE_DRILLS)],
+  extraLines: planLines,
+};
+
+const STRIKE_START = after("d4 d5 c4 c6 Nc3 Nf6 Nf3 e6 e3 Nbd7 Bd3 Be7 O-O O-O");
+
+const STRIKE = {
+  outro: v("strike.outro", "Side door, bishop out, helper pawn strikes. The game opens up!"),
+  guided: v("strike.guided", "Your wall is built. Open the side door, then strike!"),
+  recall: v("strike.recall", "No hints now. Side door, bishop out, then the helper pawn!"),
+};
+
+export const STRIKE_DRILLS: Drill[] = [
+  ["b3", "b6"],
+  ["b3 b6 Bb2", "Bb7"],
+  ["b3 b6 Bb2 Bb7 Qe2", "c5"],
+  ["b3 b6 Bb2 Bb7 Rc1", "c5"],
+  ["b3 b6 Bb2 Bb7 Qe2 c5 cxd5", "exd5"],
+  ["b3 b6 Bb2 Bb7 Qe2 c5 Rfd1", "cxd4"],
+  ["b3 b6 Bb2 Bb7 Re1 c5 dxc5", "Nxc5"],
+];
+
+const theHelperStrikes: OpeningNode = {
+  id: "slav-defense.the-helper-strikes",
+  order: 9,
+  title: "The Helper Strikes",
+  bookName: "Middlegame: the …c5 break after …b6 and …Bb7",
+  shortLabel: "Strike",
+  kind: "concept",
+  startingFen: STRIKE_START,
+  blueprintSteps: blueprintFrom(STRIKE_START, "b3 b6 Bb2 Bb7 Qe2 c5 Rfd1 cxd4", {
+    1: [LINES.sideDoor, arrow("b7", "b6", "gold")],
+    3: [LINES.outSideDoor, arrow("c8", "b7", "gold")],
+    5: [LINES.helperStrikes, [...arrow("c6", "c5", "gold"), ...arrow("c5", "d4", "crimson")]],
+    7: [LINES.takeFirst, arrow("c5", "d4", "gold")],
+  }),
+  blueprintOutro: STRIKE.outro,
+  guidedPrompt: STRIKE.guided,
+  recallPrompt: STRIKE.recall,
+  stageMoves: { guided: 4, recall: 4 },
+  opponentBranchBiases: [
+    { at: "", bonusesCp: { b3: 700 } },
+    { at: "b3 b6", bonusesCp: { Bb2: 600 } },
+    // Not the knight into the middle before the strike: the engine wants it traded first, and there is no arrow for that.
+    { at: "b3 b6 Bb2 Bb7", bonusesCp: { Qe2: 300, Rc1: 300, Qc2: 200, Re1: 200, Ne5: -500 } },
+  ],
+  isThemeMove: isSlavMove,
+  evaluateStructure: slavPlanStructure(STRIKE_START, "helper-strike"),
+  praise: slavPraise,
+  bossMoves: 10,
+  reviewDrills: STRIKE_DRILLS.map(([position]) => position),
+  guidedHintShapes: slavHints,
+  bossPersonas: ["club-starter", "scholastic", "tournament-challenger"],
+  engineCheckedLines: ["b3 b6 Bb2 Bb7 Qe2 c5 Rfd1 cxd4", "b3 b6 Bb2 Bb7 Qc2 c5 Rad1 cxd4", "b3 b6 Bb2 Bb7 h3 c5 cxd5 exd5", "Qe2 b6 e4 dxe4", ...drillLines(STRIKE_DRILLS)],
+  extraLines: planLines,
+};
+
 const plugin: OpeningPlugin = {
   id: "slav-defense",
   order: 4,
@@ -610,7 +834,7 @@ const plugin: OpeningPlugin = {
   // The dream setup: center pawn, helper pawn, bishop outside the wall, knights out, castled.
   recipe: "d4 d5 c4 c6 Nf3 Nf6 e3 Bf5 Nc3 e6 Bd3 Bxd3 Qxd3 Nbd7 O-O Be7 b3 O-O",
   assets,
-  nodes: [holdTheMiddle, guardTheSidePawn, theBishopWaits, swapInTheMiddle, theyPushPast, slavBossArena],
+  nodes: [holdTheMiddle, guardTheSidePawn, theBishopWaits, swapInTheMiddle, theyPushPast, slavBossArena, theBishopComesEarly, knightToTheMiddle, theHelperStrikes],
 };
 
 export default plugin;
