@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { findNode } from "./plugins/registry.ts";
 import { primeAudioOnFirstTap } from "./audio/VoiceCoach.ts";
 import { LessonRunner } from "./components/lesson/LessonRunner.tsx";
+import { FinishScreen } from "./components/mates/FinishScreen.tsx";
+import { MateLesson } from "./components/mates/MateLesson.tsx";
+import { findMateLesson } from "./mates/lessons.ts";
 import { WorldSelector } from "./components/map/WorldSelector.tsx";
 import { ParentArea } from "./components/parent/ParentArea.tsx";
 import { ParentGate } from "./components/parent/ParentGate.tsx";
@@ -11,7 +14,7 @@ import { DailySession } from "./components/session/DailySession.tsx";
 import { TournamentWarmup } from "./components/session/TournamentWarmup.tsx";
 import { closeSession, openTournamentWarmup, useSessionNav } from "./components/session/nav.ts";
 
-type View = { name: "map" } | { name: "lesson"; nodeId: string };
+type View = { name: "map" } | { name: "finish" } | { name: "lesson"; nodeId: string };
 
 export default function App() {
   const [view, setView] = useState<View>({ name: "map" });
@@ -43,8 +46,12 @@ export default function App() {
   if (session?.view === "tournament") return <TournamentWarmup key={session.startedAt} onExit={closeSession} />;
 
   if (view.name === "lesson") {
+    const mate = findMateLesson(view.nodeId);
+    if (mate) return <MateLesson key={view.nodeId} lesson={mate} onExit={() => setView({ name: "finish" })} />;
     const found = findNode(view.nodeId);
     if (found) return <LessonRunner key={view.nodeId} plugin={found.plugin} node={found.node} onExit={() => setView({ name: "map" })} />;
   }
-  return <WorldSelector onOpen={(nodeId) => setView({ name: "lesson", nodeId })} />;
+  const open = (nodeId: string) => setView({ name: "lesson", nodeId });
+  if (view.name === "finish") return <FinishScreen onOpen={open} onExit={() => setView({ name: "map" })} />;
+  return <WorldSelector onOpen={open} onFinish={() => setView({ name: "finish" })} />;
 }

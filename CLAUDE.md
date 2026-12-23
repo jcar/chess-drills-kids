@@ -31,6 +31,11 @@ parent gate). Copy and adapt; never import across repos.
   during the game and never grades a move a second time.
 - `src/game/levels.ts`: one settings object per level. A feature for readers hangs off a level
   flag (`captions`, `notation`, `autoClue`), never off a separate "adult mode".
+- `src/mates/`: "Finish the Game", lessons on winning with a queen or rooks against a bare king. Not
+  openings, so not plugins. `method.ts` is the one answer to what to play there (arrows, clues, "Why?"
+  and grading read it); its queen and rook moves come from `src/generated/mateTables.json`, rebuilt with
+  `npm run mates:build` after any change to `options()`. Positions are piece lists (`place("Kg1 Ra1 kd5")`).
+  Progress is in `Profile.nodes` under `finish.*`: no crowns, and it never changes the level.
 - `src/audio/`: `SoundEngine` (Web Audio), `VoiceCoach` (plays recorded clips, and nothing else).
 - `src/store/openings.ts`: which openings a player sees (`shownOpenings`). Each player can turn
   openings off in Settings; anything a player chooses from or reviews reads this, not the registry.
@@ -79,6 +84,7 @@ parent gate). Copy and adapt; never import across repos.
   move the app points at (`-- --level=club --seeds=8 --weak` for more). Under a minute.
 - `npm run test:e2e`: Playwright plays London 1.1 to the stars on iPad portrait + landscape
   (Chromium emulation; WebKit needs `sudo npx playwright install-deps`). `?seed=N` makes the bot repeatable.
+- `npm run mates:build`: works out the checkmate method's move for every queen and rook ending (6 s).
 - `npm run assets -- --dry | --check | --only=line/` then `npm run assets:build`: Gemini voice/art,
   capped by the ledger in `scripts/.cache/assets/ledger.json` ($30 total).
 

@@ -4,7 +4,7 @@
 // the openings they have not put away in the parent area (store/openings.ts).
 
 import { ArtImage } from "../ArtImage.tsx";
-import { CircleHelp, Crown, Lock, Star, Swords } from "lucide-react";
+import { ChessKing, ChevronRight, CircleHelp, Crown, Lock, Star, Swords } from "lucide-react";
 import { PLUGINS } from "../../plugins/registry.ts";
 import type { OpeningPlugin } from "../../plugins/types.ts";
 import { speak } from "../../audio/VoiceCoach.ts";
@@ -23,6 +23,7 @@ import { KeySheet } from "../key/KeySheet.tsx";
 import { homeKey } from "../key/homeKey.tsx";
 import { UpdateToast } from "../../pwa/UpdateToast.tsx";
 import { BUILD, buildDate, versionLabel } from "../../pwa/version.ts";
+import { MATE_LESSONS, MATE_WORLD } from "../../mates/lessons.ts";
 import { TodayButton } from "../session/TodayButton.tsx";
 
 const ACCENT = {
@@ -34,7 +35,7 @@ const ACCENT = {
 
 const CROWN_COLOR: Record<CrownKind, string> = { none: "", bronze: "text-orange-400", silver: "text-slate-200", gold: "text-amber-300" };
 
-export function WorldSelector({ onOpen }: { onOpen: (nodeId: string) => void }) {
+export function WorldSelector({ onOpen, onFinish }: { onOpen: (nodeId: string) => void; onFinish: () => void }) {
   const profile = useActiveProfile();
   const notation = useLevelConfig().notation;
   const [beltOpen, setBeltOpen] = useState(false);
@@ -82,10 +83,11 @@ export function WorldSelector({ onOpen }: { onOpen: (nodeId: string) => void }) 
           <ProfileBar />
           <TodayButton />
         </header>
-        <div className="grid gap-2.5 px-2 py-3 md:px-4">
+        <div className="grid gap-2 px-2 py-2 md:px-4">
           {shownOpenings(PLUGINS, profile).map((plugin) => (
             <OpeningRow key={plugin.id} plugin={plugin} profile={profile} notation={notation} onOpen={onOpen} />
           ))}
+          <FinishBar profile={profile} onTap={onFinish} />
         </div>
         {/* Which version this is. The updater is in Settings, and shows a card here when a new one is ready. */}
         <footer className="-mt-2.5 flex flex-wrap items-center justify-center gap-x-4 px-4 font-bold">
@@ -111,7 +113,7 @@ function OpeningRow({ plugin, profile, notation, onOpen }: { plugin: OpeningPlug
   const nextIndex = plugin.nodes.findIndex((n, i) => isNodeUnlocked(plugin, i, profile) && !profile.nodes[n.id]?.completed);
   return (
     <section
-      className={`rounded-3xl bg-gradient-to-r ${a.grad} to-slate-900/60 p-3 ring-1 ring-white/10 lg:grid lg:grid-cols-[17.5rem_1fr] lg:items-center lg:gap-3 lg:p-4`}
+      className={`rounded-3xl bg-gradient-to-r ${a.grad} to-slate-900/60 px-3 py-1.5 ring-1 ring-white/10 lg:grid lg:grid-cols-[17.5rem_1fr] lg:items-center lg:gap-3 lg:px-4 lg:py-1.5`}
       data-testid="world"
       data-world={plugin.id}
     >
@@ -146,7 +148,7 @@ function OpeningRow({ plugin, profile, notation, onOpen }: { plugin: OpeningPlug
           </div>
         </div>
       </button>
-      <ol className="mt-1.5 flex flex-wrap gap-x-2 gap-y-3 pt-3 lg:mt-0">
+      <ol className="mt-1 flex flex-wrap gap-x-2 gap-y-3 pt-3 lg:mt-0">
         {plugin.nodes.map((node, i) => {
           const open = isNodeUnlocked(plugin, i, profile);
           const prog = profile.nodes[node.id];
@@ -176,5 +178,21 @@ function OpeningRow({ plugin, profile, notation, onOpen }: { plugin: OpeningPlug
         })}
       </ol>
     </section>
+  );
+}
+
+/** Lessons that go with every opening, in a slim bar under them so that home stays one screen. */
+function FinishBar({ profile, onTap }: { profile: Profile; onTap: () => void }) {
+  const done = MATE_LESSONS.filter((l) => profile.nodes[l.id]?.completed).length;
+  return (
+    <button className="btn flex min-h-[60px] w-full items-center gap-3 rounded-2xl bg-violet-700 px-4 text-left" onClick={onTap} data-testid="finish-bar">
+      <ChessKing size={34} className="shrink-0" />
+      <span className="text-xl font-black">{MATE_WORLD.title}</span>
+      <span className="hidden text-base font-bold text-violet-200 sm:inline">How to checkmate</span>
+      <span className="ml-auto text-sm font-extrabold tabular-nums" aria-label={`${done} of ${MATE_LESSONS.length} lessons done`}>
+        {done}/{MATE_LESSONS.length}
+      </span>
+      <ChevronRight size={26} className="shrink-0" />
+    </button>
   );
 }

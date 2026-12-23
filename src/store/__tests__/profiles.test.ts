@@ -11,6 +11,7 @@ import {
   deleteMissed,
   MAX_NAME_LENGTH,
   profilesStore,
+  recordLessonStars,
   recordMissed,
   removeProfile,
   renameProfile,
@@ -22,6 +23,7 @@ import {
   newProfile,
   migrateProfiles,
 } from "../useProfileStore.ts";
+import { makeBackup, parseBackup } from "../backup.ts";
 import { migrateWarmups } from "../../warmups/store.ts";
 
 const state = () => profilesStore.getSnapshot();
@@ -178,5 +180,20 @@ describe("saved data from before the kid → player rename", () => {
     expect(migrateWarmups(old)).toEqual({ players: old.kids });
     expect(migrateWarmups({ players: old.kids })).toEqual({ players: old.kids });
     expect(migrateWarmups(null)).toBeNull();
+  });
+});
+
+describe("Finish the Game lessons", () => {
+  it("are saved with the other lessons, keep the best stars, and leave the level alone", () => {
+    const before = state().profiles[0];
+    recordLessonStars("finish.two-rooks", 3);
+    recordLessonStars("finish.two-rooks", 1);
+    const p = state().profiles[0];
+    expect(p.nodes["finish.two-rooks"]).toEqual({ completed: true, bestStars: 3, crown: "none", plays: 2 });
+    expect(p.recentBoss).toEqual(before.recentBoss);
+    expect(p.level).toBe(before.level);
+    // A saved file from this version, read back by the backup code, still has them.
+    const back = parseBackup(JSON.parse(JSON.stringify(makeBackup(state()))));
+    expect(back.ok && back.state.profiles[0].nodes["finish.two-rooks"].bestStars).toBe(3);
   });
 });

@@ -1,7 +1,6 @@
 // Player profiles and progress, on this device only. Names are typed in by a
 // parent; nothing here ever leaves the iPad except a backup file the parent
 // saves. Never put a real player's name in code, tests or fixtures.
-import type { OpeningPlugin } from "../plugins/types.ts";
 import { adaptLevel, LEVELS, type Level, type LevelConfig } from "../game/levels.ts";
 import { earnedBelt, type BeltId } from "../game/belts.ts";
 import { BOSS_NODE_IDS } from "../plugins/registry.ts";
@@ -353,8 +352,19 @@ export function recordNodeResult(nodeId: string, stars: number, beatToughestBoss
   return change;
 }
 
+/**
+ * Finish a lesson that is not a boss game (Finish the Game). Kept with the opening lessons,
+ * so belts count it as a lesson done, but it has no crown and never changes the level.
+ */
+export function recordLessonStars(id: string, stars: number) {
+  updateActive((p) => {
+    const prev = p.nodes[id] ?? { completed: false, bestStars: 0, crown: "none" as Crown, plays: 0 };
+    return withBelt({ ...p, nodes: { ...p.nodes, [id]: { ...prev, completed: true, bestStars: Math.max(prev.bestStars, stars), plays: prev.plays + 1 } } });
+  });
+}
+
 /** Every world's first node is open from day 1; later nodes open in order within a world. */
-export function isNodeUnlocked(plugin: OpeningPlugin, index: number, profile: Profile): boolean {
+export function isNodeUnlocked(plugin: { nodes: { id: string }[] }, index: number, profile: Profile): boolean {
   if (index === 0 || profile.unlockAll) return true;
   return !!profile.nodes[plugin.nodes[index - 1].id]?.completed;
 }

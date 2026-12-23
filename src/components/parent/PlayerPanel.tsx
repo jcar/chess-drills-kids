@@ -1,5 +1,6 @@
 // Everything set or checked for one player in the settings area.
 
+import { MATE_LESSONS, MATE_WORLD } from "../../mates/lessons.ts";
 import { Crown, Star, Timer, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { LEVELS } from "../../game/levels.ts";
@@ -187,11 +188,11 @@ export function PlayerPanel({
           <Stat label="Lessons done" value={nodesDone} />
         </div>
         <div className="grid gap-4 md:grid-cols-2">
-          {PLUGINS.map((plugin) => (
+          {[...PLUGINS, { id: MATE_WORLD.id, title: MATE_WORLD.title, nodes: MATE_LESSONS }].map((plugin) => (
             <div key={plugin.id}>
               <h3 className="mb-2 text-lg font-black">
                 {plugin.title}
-                {!isOpeningShown(PLUGINS, profile, plugin.id) && <span className="ml-2 text-sm font-bold text-slate-400">(turned off)</span>}
+                {plugin.id !== MATE_WORLD.id && !isOpeningShown(PLUGINS, profile, plugin.id) && <span className="ml-2 text-sm font-bold text-slate-400">(turned off)</span>}
               </h3>
               <ol className="flex flex-col gap-1">
                 {plugin.nodes.map((node, i) => {

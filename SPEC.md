@@ -641,3 +641,23 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
     rule still get no answer.
   - 26 lines, the same at every level. `npm run audit:advice` reports how many moves are explained and by
     what; `-- --weak` lists the ones that are not.
+- 2026-12-23 (round 12; the user picked four next steps, "start with checkmate"): **Finish the Game.**
+  - The app taught the first ten or fifteen moves and then said "Go for checkmate!" without ever
+    teaching how. A bar under the openings (home still fits one screen) opens six lessons:
+    Checkmate or Stalemate?, The Rook Ladder, Queen and Rook Ladder, The Queen's Box, Checkmate
+    Boss, and The Rook's Box, the hardest, after the boss. They open in order.
+  - **Each ending:** Watch (the coach plays it, saying why the first time each reason comes up),
+    Build (the same start, with arrows), On your own (a fresh random start, clues if asked for).
+    The boss is three random endings in a row. The first lesson shows the same three pieces as
+    checkmate, stalemate and just check with the squares around the king marked, has eight to
+    sort, then three wins with a stalemate to dodge.
+  - **One method, tested on everything.** `src/mates/method.ts` makes the box smaller, stops at
+    two squares, brings the king, and mates; with two pieces it climbs the ladder. The obvious
+    rule ("always shrink the box") went round in circles, so the queen and rook moves are worked
+    out ahead of time such that each is nearer to mate. The tests play it from every queen and
+    every rook position against every defence.
+  - Stalemate, or a piece left where the king can take it, is shown and taken back. Stars:
+    checkmate, nothing taken back, no clues. After 20 moves (32 with one rook) the arrows come on
+    by themselves where clues do; at fifty the ending starts over, as a draw would.
+  - Saved with the lessons (no new field, so no migration). Counts toward "finish lessons" and
+    "find checkmates" for belts; no crowns, and no effect on the level. 33 clips ($0.39).

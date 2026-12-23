@@ -16,6 +16,11 @@ test("every opening fits on one screen, under its real name", async ({ page }) =
   const last = (await worlds.last().boundingBox())!;
   expect(last.y + last.height).toBeLessThanOrEqual(view.height);
   expect(last.x + last.width).toBeLessThanOrEqual(view.width);
+  // The bar for checkmate lessons and the version line fit too.
+  for (const id of ["finish-bar", "home-version"]) {
+    const box = (await page.getByTestId(id).boundingBox())!;
+    expect(box.y + box.height, id).toBeLessThanOrEqual(view.height);
+  }
 
   for (const world of await worlds.all()) {
     // A new player's next lesson is the first one; the rest are locked.
