@@ -613,3 +613,20 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
     On-screen text only; the lessons still need no reading.
   - **Move note (Advanced).** The last move in words ("Bg4: a little weak. Stronger: dxe4.").
     A move that was taken back does not name the answer.
+- 2026-12-23 (round 10; the user agreed to it as the next step): **the look-back after a boss game.**
+  - A boss game ended with stars and no word on which moves cost them. The result screen (and the
+    game-over screen of a boss game) now has a purple "Look back" button, and the coach invites
+    the player to tap it.
+  - **Which moves.** The controller logs each boss move that stood, with the grade it got at the
+    time. `src/game/lookBack.ts` picks up to three that cost the most, in the order played. Cost
+    is the drop in the chance of winning (the advantage meter's curve), so a pawn counts in an
+    even game and hardly at all in a won one; a missed checkmate always counts. Moves graded
+    good or playable are never shown, so the look-back can't contradict the game. Moves taken
+    back are not shown. With no costly move it shows the player's best one; with neither, there
+    is no button.
+  - **Each moment** replays the move with what it allowed (the red arrow and the coach's line),
+    then the board goes back and the player looks for a better move, with the usual clues. Found
+    without help: 5 points. Stars, crowns and belts do not change. If the Plan star was missed
+    the coach says so at the end, since no single move explains it.
+  - Advanced also shows the move in notation. Ten new clips ($0.12), including two belt lines that still
+    said "both world bosses" from when there were two openings.

@@ -19,6 +19,7 @@ import { isSpeaking, onSpeakingChange, speak, stopSpeaking } from "../audio/Voic
 import { sfx } from "../audio/SoundEngine.ts";
 import { LEVELS, type Level } from "./levels.ts";
 import { advise, bookHint, type Advice } from "./advice.ts";
+import { pickMoments, played, type Moment, type PlayedMove } from "./lookBack.ts";
 import { clueLine, clueShapes, moveClue, NO_SHAPES, threatClue, wrongStep, type Clue, type ClueStep } from "./clues.ts";
 
 /** Which coach pose to show beside the voice. */
@@ -63,6 +64,8 @@ export interface LessonState {
   /** The boss game's plan was built at some point. */
   planBuilt: boolean;
   stars: StarResult | null;
+  /** The boss game's moves worth another look, once it is over (game/lookBack.ts). */
+  moments: Moment[];
   outcome: "won" | "lost" | "draw" | null;
   persona: Persona;
   level: Level;
@@ -198,6 +201,8 @@ export class LessonController {
   private noArrowFen = "";
   /** The player's moves that stand, oldest first (the Back button pops one). */
   private steps: Step[] = [];
+  /** The boss game's moves that stood, in step with `steps`. */
+  private bossLog: PlayedMove[] = [];
   /** Positions in this stage whose find already counted toward a belt. */
   private credited = new Set<string>();
   private clueTimer: ReturnType<typeof setTimeout> | null = null;
@@ -245,6 +250,7 @@ export class LessonController {
       touchMove: false,
       planBuilt: false,
       stars: null,
+      moments: [],
       outcome: null,
       persona: "club-starter",
       level,
@@ -346,6 +352,7 @@ export class LessonController {
     this.early = null;
     this.noArrowFen = "";
     this.steps = [];
+    this.bossLog = [];
     this.credited.clear();
     this.watchSpeaking();
     const level = this.deps.level();
@@ -365,6 +372,7 @@ export class LessonController {
       touchMove: phase === "boss" && LEVELS[level].touchMove,
       planBuilt: false,
       stars: null,
+      moments: [],
       outcome: null,
       blunders: 0,
       meterCp: 0,
@@ -593,6 +601,7 @@ export class LessonController {
     if (!this.state.canGoBack) return;
     const step = this.steps.pop();
     if (!step) return;
+    if (this.bossLog.at(-1)?.fen === step.fen) this.bossLog.pop();
     const run = ++this.run;
     stopSpeaking();
     this.deps.engine.abortAnalysis();
@@ -639,6 +648,7 @@ export class LessonController {
     const last = this.game.history({ verbose: true }).at(-1);
     if (last) this.history.push(last.san);
     this.steps.push(step);
+    if (this.state.phase === "boss" && !g.aborted) this.bossLog.push(played(step.fen, g, { prevPlayedCp: step.prevPlayedCp, last: step.lastOpp }));
     this.prevPlayedCp = g.aborted ? this.prevPlayedCp : g.playedCp;
     const playerMoves = this.state.playerMoves + 1;
     this.set({ playerMoves, meterCp: g.aborted ? this.state.meterCp : g.playedCp });
@@ -761,7 +771,8 @@ export class LessonController {
 
   private async scoreBoss(run: number) {
     const stars = this.computeStars();
-    this.set({ phase: "boss-result", stars, busy: true, shapes: this.node.evaluateStructure(new Chess(this.game.fen()), [...this.history]).celebrationShapes ?? [] });
+    const moments = pickMoments(this.bossLog);
+    this.set({ phase: "boss-result", stars, moments, busy: true, shapes: this.node.evaluateStructure(new Chess(this.game.fen()), [...this.history]).celebrationShapes ?? [] });
     const solo = this.state.cluesUsed === 0;
     const levelChange = this.deps.onFinished(stars.total, this.state.persona, this.state.xp, { clean: this.state.blunders === 0, solo });
     await speak(CORE.bossDone);
@@ -779,6 +790,7 @@ export class LessonController {
     if (levelChange === "up") await speak(CORE.levelUp);
     if (run !== this.run) return;
     this.set({ busy: false, levelChange, level: this.deps.level() });
+    if (moments.length) void speak(PROGRESS.lookBack.invite);
   }
 
   /** "Keep playing to checkmate!" after the boss game. */
@@ -798,10 +810,11 @@ export class LessonController {
 
   private async finishGame(run: number) {
     const outcome = this.game.isCheckmate() ? (this.game.turn() === this.player ? "lost" : "won") : "draw";
-    if (this.state.phase === "boss") {
+    const fromBoss = this.state.phase === "boss";
+    if (fromBoss) {
       // The game ended before the boss count: still award stars for the boss game.
       const stars = this.computeStars();
-      this.set({ stars });
+      this.set({ stars, moments: pickMoments(this.bossLog) });
       this.deps.onFinished(outcome === "won" ? 3 : stars.total, this.state.persona, this.state.xp, { clean: this.state.blunders === 0, solo: this.state.cluesUsed === 0 });
     }
     this.set({ phase: "game-over", outcome, busy: true, offer: false, hunt: null });
@@ -809,6 +822,7 @@ export class LessonController {
     await speak(outcome === "won" ? CORE.won : outcome === "lost" ? CORE.lost : CORE.draw);
     if (run !== this.run) return;
     this.set({ busy: false });
+    if (fromBoss && this.state.moments.length) void speak(PROGRESS.lookBack.invite);
   }
 
   // --- "Now set it up on your real board!" ---

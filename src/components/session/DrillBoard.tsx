@@ -10,12 +10,12 @@ import { legalDests } from "../../chess/position.ts";
 import { speak } from "../../audio/VoiceCoach.ts";
 import { sfx } from "../../audio/SoundEngine.ts";
 import { gradeMove } from "../../engine/CoachEvaluator.ts";
-import { advise, type Advice } from "../../game/advice.ts";
+import { advise, type Advice, type AdviceContext } from "../../game/advice.ts";
 import { COACH } from "../../engine/config.ts";
 import { getEngine } from "../../engine/StockfishWorkerClient.ts";
 import { clueLine, clueMsFromUrl, moveClue } from "../../game/clues.ts";
 import { LEVELS } from "../../game/levels.ts";
-import type { DrawableShape, OpeningNode } from "../../plugins/types.ts";
+import type { DrawableShape, OpeningNode, VoiceLine } from "../../plugins/types.ts";
 import { REVIEW } from "../../lines/warmups.ts";
 import { recordStat, useActiveProfile } from "../../store/useProfileStore.ts";
 import { ChessgroundBoard } from "../board/ChessgroundBoard.tsx";
@@ -42,6 +42,10 @@ export interface DrillBoardProps {
   /** The lesson node the drill belongs to (plan moves count); omit for missed positions. */
   node?: OpeningNode;
   locked?: boolean;
+  /** What had just happened in the game this position comes from, so it is graded the way it was then. */
+  context?: Pick<AdviceContext, "prevPlayedCp" | "last">;
+  /** Said for a right answer (default: the Shield Check's lines). */
+  rightLines?: readonly VoiceLine[];
   /**
    * An old wrong move here. After a first-try, no-clue solve it is drawn as a faded
    * crimson arrow beside the player's green one ("you used to miss this").
@@ -51,7 +55,7 @@ export interface DrillBoardProps {
   onDone: (good: boolean, info: DrillDoneInfo) => void;
 }
 
-export function DrillBoard({ fen: startFen, playerColor, node, locked, ghost, onBusy, onDone }: DrillBoardProps) {
+export function DrillBoard({ fen: startFen, playerColor, node, locked, context, rightLines = REVIEW.right, ghost, onBusy, onDone }: DrillBoardProps) {
   const [fen, setFen] = useState(startFen);
   const [phase, setPhase] = useState<Phase>("play");
   const [shapes, setShapes] = useState<DrawableShape[]>([]);
@@ -67,17 +71,19 @@ export function DrillBoard({ fen: startFen, playerColor, node, locked, ghost, on
     };
   }, []);
   useEffect(() => onBusy?.(phase === "grading" || phase === "explain"), [phase, onBusy]);
+  const prevPlayedCp = context?.prevPlayedCp;
+  const last = context?.last;
   // The coach's advice here: the clue, the grade and the shown answer all go by it.
   const asked = useRef<{ fen: string; p: Promise<Advice> } | null>(null);
   const advice = useCallback(() => {
     if (asked.current?.fen !== startFen) {
-      const entry = { fen: startFen, p: advise(getEngine(), startFen, node, { stage: "recall" }, COACH) };
+      const entry = { fen: startFen, p: advise(getEngine(), startFen, node, { stage: "recall", prevPlayedCp, last }, COACH) };
       asked.current = entry;
       // An interrupted search is asked again next time.
       void entry.p.then((a) => a.aborted && asked.current === entry && (asked.current = null));
     }
     return asked.current!.p;
-  }, [startFen, node]);
+  }, [startFen, node, prevPlayedCp, last]);
   // Ask now, so it is usually ready by the time the player moves.
   useEffect(() => void advice(), [advice]);
 
@@ -133,7 +139,7 @@ export function DrillBoard({ fen: startFen, playerColor, node, locked, ghost, on
     setPhase("grading");
     const adv = await advice();
     if (!alive.current) return;
-    const grade = await gradeMove(getEngine(), startFen, mv.lan, { stage: "recall", node, advice: adv.aborted ? undefined : adv }, COACH);
+    const grade = await gradeMove(getEngine(), startFen, mv.lan, { stage: "recall", node, prevPlayedCp, lastOpponentMove: last, advice: adv.aborted ? undefined : adv }, COACH);
     if (!alive.current) return;
     // An engine hiccup shouldn't count against the player.
     const good = grade.aborted || grade.verdict === "great" || grade.verdict === "gift";
@@ -150,7 +156,7 @@ export function DrillBoard({ fen: startFen, playerColor, node, locked, ghost, on
         return;
       }
       setShapes([{ orig: to, brush: "emerald" }]);
-      await speak(REVIEW.right[rightIndex++ % REVIEW.right.length]);
+      await speak(rightLines[rightIndex++ % rightLines.length]);
       await finish(true, { firstTry: true, clued }, 300);
       return;
     }

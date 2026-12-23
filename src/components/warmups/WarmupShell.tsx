@@ -16,20 +16,26 @@ const ACCENTS = {
   emerald: { bg: "bg-emerald-500", text: "text-emerald-300", bar: "bg-emerald-400" },
   gold: { bg: "bg-amber-500", text: "text-amber-300", bar: "bg-amber-400" },
   sapphire: { bg: "bg-blue-500", text: "text-blue-300", bar: "bg-blue-400" },
+  violet: { bg: "bg-violet-600", text: "text-violet-300", bar: "bg-violet-400" },
   crimson: { bg: "bg-rose-600", text: "text-rose-300", bar: "bg-rose-400" },
 } as const;
 
 export interface WarmupShellProps {
   title: string;
   icon: LucideIcon;
-  accent: "emerald" | "gold" | "sapphire" | "crimson";
+  accent: keyof typeof ACCENTS;
   clock?: Clock | null;
-  /** Things solved or won so far. */
-  score: number;
+  /** Things solved or won so far (leave out where nothing is counted). */
+  score?: number;
   scoreIcon?: LucideIcon;
+  /** The word under the score. */
+  scoreLabel?: string;
   /** Time is up or the run is complete: show the stars and the next button. */
   finished: boolean;
-  stars: number;
+  /** Leave out for a screen that isn't scored (no stars, no fanfare). */
+  stars?: number;
+  /** Where Exit goes, for screen readers. */
+  exitName?: string;
   busy?: boolean;
   onExit: () => void;
   onNext: () => void;
@@ -51,6 +57,7 @@ export function WarmupShell(props: WarmupShellProps) {
   useEffect(() => {
     if (!props.finished || celebrated.current) return;
     celebrated.current = true;
+    if (props.stars === undefined) return;
     sfx.fanfare();
     if (props.stars >= 2) void confetti({ particleCount: 120, spread: 75, origin: { y: 0.6 } });
   }, [props.finished, props.stars]);
@@ -67,7 +74,7 @@ export function WarmupShell(props: WarmupShellProps) {
 
       <div className="flex shrink-0 flex-col gap-3 landscape:w-72">
         <div className="flex items-center gap-2">
-          <IconButton icon={X} label="Exit" name="exit, back home" onClick={props.onExit} />
+          <IconButton icon={X} label="Exit" name={`exit, ${props.exitName ?? "back home"}`} onClick={props.onExit} />
           <div className="flex-1" />
           {/* A board's clue button (see ShellClueButton) lands here. */}
           <div ref={setClueSlot} className="contents" />
@@ -79,10 +86,13 @@ export function WarmupShell(props: WarmupShellProps) {
             <Icon size={32} />
           </div>
           <div className="flex-1 text-lg font-extrabold leading-tight">{props.title}</div>
-          <div className="flex items-center gap-1 text-amber-300" aria-label={`score ${props.score}`}>
-            <ScoreIcon size={26} className="fill-amber-400/80" />
-            <span className="text-3xl font-black">{props.score}</span>
-          </div>
+          {props.score !== undefined && <div className="flex flex-col items-center text-amber-300" aria-label={`score ${props.score}`}>
+            <span className="flex items-center gap-1">
+              <ScoreIcon size={26} className={props.scoreLabel ? "" : "fill-amber-400/80"} />
+              <span className="text-3xl font-black">{props.score}</span>
+            </span>
+            {props.scoreLabel && <span className="text-[12px] leading-none font-extrabold text-slate-400">{props.scoreLabel}</span>}
+          </div>}
         </div>
 
         <CoachCaption />
@@ -102,11 +112,13 @@ export function WarmupShell(props: WarmupShellProps) {
 
         {props.finished && (
           <div className="mt-auto flex flex-col gap-3">
-            <div className="flex justify-center gap-2" aria-label={`${props.stars} stars`}>
-              {[1, 2, 3].map((n) => (
-                <Star key={n} size={56} className={n <= props.stars ? "fill-amber-400 text-amber-400" : "text-slate-600"} />
-              ))}
-            </div>
+            {props.stars !== undefined && (
+              <div className="flex justify-center gap-2" aria-label={`${props.stars} stars`}>
+                {[1, 2, 3].map((n) => (
+                  <Star key={n} size={56} className={n <= props.stars! ? "fill-amber-400 text-amber-400" : "text-slate-600"} />
+                ))}
+              </div>
+            )}
             <button className={`btn flex items-center justify-center gap-3 text-2xl ${a.bg}`} onClick={props.onNext} aria-label="next">
               Next <ArrowRight size={30} />
             </button>

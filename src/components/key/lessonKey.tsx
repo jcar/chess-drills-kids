@@ -1,6 +1,6 @@
 // The key for the lesson screen: every icon there, in words.
 
-import { ArrowUpRight, Brain, CircleHelp, Eye, Flame, Hand, Lightbulb, Medal, Sparkles, Star, Swords, Undo2, Volume1, Volume2, X } from "lucide-react";
+import { ArrowUpRight, Brain, CircleHelp, Eye, Flame, Hand, Lightbulb, Grid3x3, Medal, Play, Rewind, Sparkles, Star, Swords, Undo2, Volume1, Volume2, X } from "lucide-react";
 import type { KeyGroup } from "./KeySheet.tsx";
 
 const dot = (cls: string) => <span className={`h-5 w-5 rounded-full ${cls}`} />;
@@ -23,6 +23,9 @@ export function lessonKey(o: { takeBacks: number; touchMove: boolean; reads: boo
         { icon: <Sparkles size={24} />, name: "Why?", text: "The coach says why the move on show is a good one. Lights up when there is a reason to give." },
         { icon: <Lightbulb size={24} />, name: "Clue", text: "Stuck? One tap lights up the piece to move. A second tap shows the move." },
         { icon: <Undo2 size={24} />, name: "Back", text: `Takes your last move back. Free while you practice. In a boss game it uses a take-back (you get ${o.takeBacks}).` },
+        { icon: <Rewind size={24} />, name: "Look back", text: "After a boss game: see the moves that mattered most and try to find better ones." },
+        { icon: <Grid3x3 size={24} />, name: "Real board", text: "After a boss game: set the lesson's position up on your own chess board, one move at a time." },
+        { icon: <Play size={24} />, name: "Play on", text: "After a boss game: keep playing it to checkmate." },
         { icon: <Volume2 size={24} />, name: "Again", text: "The coach repeats what it just said." },
         { icon: <Volume1 size={24} />, name: "Sound", text: "Turns the coach's voice off or on." },
         { icon: <CircleHelp size={24} />, name: "Key", text: "This page." },

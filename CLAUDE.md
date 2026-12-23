@@ -25,6 +25,8 @@ parent gate). Copy and adapt; never import across repos.
 - `src/game/advice.ts`: the one answer to "what should the player do here?". The Guided arrow, the
   clues, "try this one", the "Why?" button, the review drills and the grader all read it. Never
   point at a move, or grade one, from anywhere else.
+- `src/game/lookBack.ts`: which boss-game moves the look-back shows again. It uses the grades given
+  during the game and never grades a move a second time.
 - `src/game/levels.ts`: one settings object per level. A feature for readers hangs off a level
   flag (`captions`, `notation`, `autoClue`), never off a separate "adult mode".
 - `src/audio/`: `SoundEngine` (Web Audio), `VoiceCoach` (plays recorded clips, and nothing else).

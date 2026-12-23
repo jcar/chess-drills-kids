@@ -2,7 +2,7 @@
 // reading: icons, the coach's voice, and arrows on the board.
 
 import confetti from "canvas-confetti";
-import { ArrowRight, Brain, CircleHelp, Eye, Flame, Gift, Grid3x3, Hand, Hammer, Crown, Medal, Play, RotateCcw, Sparkles, Swords, Undo2, Volume1, Volume2, VolumeX, X, Star, TrendingUp } from "lucide-react";
+import { ArrowRight, Brain, CircleHelp, Eye, Flame, Gift, Grid3x3, Hand, Hammer, Crown, Medal, Play, Rewind, RotateCcw, Sparkles, Swords, Undo2, Volume1, Volume2, VolumeX, X, Star, TrendingUp } from "lucide-react";
 import type { Square } from "chess.js";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { OpeningNode, OpeningPlugin } from "../../plugins/types.ts";
@@ -26,6 +26,7 @@ import { CoachCaption } from "../CoachCaption.tsx";
 import { IconButton } from "../IconButton.tsx";
 import { KeySheet } from "../key/KeySheet.tsx";
 import { lessonKey } from "../key/lessonKey.tsx";
+import { LookBack } from "./LookBack.tsx";
 import { noteText } from "./moveNote.ts";
 
 const STAGES: { phase: Phase[]; icon: typeof Eye; label: string }[] = [
@@ -78,6 +79,7 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
   const level = useLevelConfig();
 
   const [keyOpen, setKeyOpen] = useState(false);
+  const [lookingBack, setLookingBack] = useState(false);
   const closeKey = useCallback(() => setKeyOpen(false), []);
 
   // Touch-move: the piece the player touched first (reset whenever the position changes).
@@ -116,6 +118,13 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
   const solo = s.cluesUsed === 0 && !!s.stars && s.stars.total >= 2;
   const accent = { emerald: "bg-emerald-500", amber: "bg-amber-500", sapphire: "bg-blue-500", crimson: "bg-rose-600" }[plugin.accentTheme];
 
+  if (lookingBack && s.moments.length) return <LookBack moments={s.moments} playerColor={player} planMissed={!!s.stars && !s.stars.plan} onDone={() => setLookingBack(false)} />;
+
+  const lookBackButton = s.moments.length > 0 && (
+    <button className="btn flex items-center justify-center gap-3 bg-violet-600 text-2xl" onClick={() => setLookingBack(true)} disabled={s.busy} data-testid="open-look-back">
+      <Rewind size={28} /> Look back
+    </button>
+  );
   return (
     <div
       className="h-app mx-auto landscape:max-w-[calc(100dvh+19.5rem)] flex flex-col landscape:flex-row gap-3 p-3"
@@ -342,15 +351,19 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
                   <TrendingUp size={28} /> Level up!
                 </div>
               )}
-              <button className="btn flex items-center justify-center gap-3 bg-amber-500 text-2xl text-slate-900" onClick={onExit} disabled={s.busy}>
+              {/* Landscape: the two main choices full width, the extras side by side. Portrait: two by two, so the board stays big. */}
+              <div className="grid grid-cols-2 gap-3 landscape:*:first:col-span-2">
+              {lookBackButton}
+              <button className={`btn flex items-center justify-center gap-3 bg-amber-500 text-2xl text-slate-900 ${lookBackButton ? "landscape:col-span-2" : "col-span-2"}`} onClick={onExit} disabled={s.busy}>
                 <Crown size={28} /> Claim crown
               </button>
-              <button className="btn flex items-center justify-center gap-3 bg-emerald-700 text-xl" onClick={() => void ctl.startRealBoard()} disabled={s.busy} aria-label="set it up on a real board">
-                <Grid3x3 size={26} /> Real board
+              <button className="btn flex items-center justify-center gap-1.5 bg-emerald-700 text-base sm:portrait:text-xl" onClick={() => void ctl.startRealBoard()} disabled={s.busy} aria-label="set it up on a real board">
+                <Grid3x3 size={22} /> Real board
               </button>
-              <button className="btn flex items-center justify-center gap-3 bg-sky-600 text-xl" onClick={() => void ctl.keepPlaying()} disabled={s.busy}>
-                <Play size={26} /> Keep playing to checkmate!
+              <button className="btn flex items-center justify-center gap-1.5 bg-sky-600 text-base sm:portrait:text-xl" onClick={() => void ctl.keepPlaying()} disabled={s.busy} aria-label="Keep playing to checkmate!">
+                <Play size={22} /> Play on
               </button>
+              </div>
             </>
           )}
 
@@ -376,6 +389,7 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
           {s.phase === "game-over" && (
             <>
               <div className="text-center text-3xl font-black">{s.outcome === "won" ? "You won!" : s.outcome === "lost" ? "Good fight!" : "Draw"}</div>
+              {lookBackButton}
               <button className="btn flex items-center justify-center gap-3 bg-sky-600 text-xl" onClick={() => void ctl.startStage("boss")} disabled={s.busy}>
                 <RotateCcw size={26} /> Play again
               </button>
