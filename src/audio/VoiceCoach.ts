@@ -8,6 +8,7 @@
 
 import { useSyncExternalStore } from "react";
 import recorded from "../generated/voice.json";
+import { download } from "../net/download.ts";
 import type { VoiceLine } from "../plugins/types.ts";
 import { settingsStore } from "../store/localStore.ts";
 import { spokenText, voiceKey } from "./voiceKey.ts";
@@ -81,9 +82,8 @@ async function clipSource(key: string): Promise<string> {
   const have = loaded.get(key);
   if (have) return have;
   try {
-    const res = await fetch(clipPath(key));
-    if (!res.ok) return clipPath(key);
-    const bytes = await res.blob();
+    const bytes = await download(clipPath(key));
+    if (!bytes) return clipPath(key);
     const url = URL.createObjectURL(new Blob([bytes], { type: "audio/mp4" }));
     if (loaded.size >= MAX_LOADED) {
       const [oldKey, oldUrl] = loaded.entries().next().value!;

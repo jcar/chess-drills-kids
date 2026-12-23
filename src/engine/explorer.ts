@@ -3,6 +3,7 @@
 // The bot samples real low-rated moves from them in the opening.
 
 import { epd } from "../chess/position.ts";
+import { download } from "../net/download.ts";
 
 /** [uci, games, whiteScorePct] (v2) or [uci, games, whiteWins, draws, blackWins] (v1). */
 export type BakedMove = [string, number, number] | [string, number, number, number, number];
@@ -33,8 +34,8 @@ const cache = new Map<string, Promise<ExplorerTree | null>>();
 export function loadExplorer(id: string): Promise<ExplorerTree | null> {
   let p = cache.get(id);
   if (!p) {
-    p = fetch(`${import.meta.env.BASE_URL}data/explorer/${id}.json`)
-      .then((r) => (r.ok ? (r.json() as Promise<ExplorerTree>) : null))
+    p = download(`${import.meta.env.BASE_URL}data/explorer/${id}.json`)
+      .then(async (file) => (file ? (JSON.parse(await file.text()) as ExplorerTree) : null))
       .catch(() => null);
     cache.set(id, p);
   }

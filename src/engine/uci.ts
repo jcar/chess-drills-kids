@@ -80,26 +80,27 @@ export class UciEngine implements EngineLike {
   private listeners = new Set<(line: string) => void>();
   private queue: Job[] = [];
   private current: Job | null = null;
-  private readonly makeTransport: () => UciTransport;
+  private readonly makeTransport: (attempt: number) => UciTransport;
 
-  constructor(makeTransport: () => UciTransport) {
+  /** `makeTransport` is told which try this is, from 0. */
+  constructor(makeTransport: (attempt: number) => UciTransport) {
     this.makeTransport = makeTransport;
   }
 
   private ensureReady(): Promise<void> {
     if (this.ready) return this.ready;
-    this.ready = new Promise<void>((resolve, reject) => this.boot(BOOT_MS, resolve, reject));
+    this.ready = new Promise<void>((resolve, reject) => this.boot(0, resolve, reject));
     return this.ready;
   }
 
   /**
-   * Start the engine. Its file can stall halfway down on a first visit (the app is saving
-   * itself for offline use at the same time), and nothing reports that: if the engine has
-   * not answered in time it is started afresh, with longer to do it each time.
+   * Start the engine. Its file can stall halfway down on a first visit (see net/download.ts),
+   * and nothing reports that: if the engine has not answered in time it is started afresh,
+   * with longer to do it each time.
    */
-  private boot(ms: number, resolve: () => void, reject: (err: unknown) => void) {
+  private boot(attempt: number, resolve: () => void, reject: (err: unknown) => void) {
     try {
-      const t = this.makeTransport();
+      const t = this.makeTransport(attempt);
       this.transport = t;
       t.onLine((line) => this.transport === t && this.listeners.forEach((l) => l(line)));
       const boot = (line: string) => {
@@ -114,8 +115,8 @@ export class UciEngine implements EngineLike {
       this.bootTimer = setTimeout(() => {
         this.listeners.delete(boot);
         t.terminate();
-        this.boot(Math.min(ms * 2, BOOT_MAX_MS), resolve, reject);
-      }, ms);
+        this.boot(attempt + 1, resolve, reject);
+      }, Math.min(BOOT_MS * 2 ** attempt, BOOT_MAX_MS));
       this.send("uci");
     } catch (err) {
       reject(err);

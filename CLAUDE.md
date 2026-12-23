@@ -42,6 +42,8 @@ parent gate). Copy and adapt; never import across repos.
   `Profile.nodes` under `tactics.*`, as for the mates. Both pages of cards are `LessonCards.tsx`.
 - `src/components/print/`: one page per opening, as picture cards (`recipe.ts`) or reader's sheets
   (`sheet.ts`). Both are built from the plugin; a sheet must fit one Letter page (`e2e/parent.spec.ts`).
+- `src/net/download.ts`: how code fetches the app's own files. The browser's connection can freeze on a
+  first visit; this notices and uses a separate one. A bare `fetch` can wait for ever.
 - `src/audio/`: `SoundEngine` (Web Audio), `VoiceCoach` (plays recorded clips, and nothing else).
 - `src/store/openings.ts`: which openings a player sees (`shownOpenings`). Each player can turn
   openings off in Settings; anything a player chooses from or reviews reads this, not the registry.

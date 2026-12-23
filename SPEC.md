@@ -696,3 +696,8 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   On a first visit the app saves about 10 MB for offline use, and the engine's own file could stall
   halfway down beside it, with no error. The coach then thought for ever after the first move.
   `UciEngine` now gives a start 10 s, then starts the engine afresh with twice as long, up to a minute.
+- 2026-12-23 (round 17, corrects round 16): **A frozen connection is got around, not only retried.**
+  On the live app the stall turned out to be the browser's whole connection to the host: every file on
+  it stops, so a restarted engine stalled too. A request without credentials uses a separate connection
+  and gets through. `net/download.ts` fetches that way once a file has gone 4 s without a new byte; the
+  voice clips, the bot's opening data and the engine's second try all use it.
