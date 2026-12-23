@@ -676,3 +676,19 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   - **Checked:** the trick is clearly the best move and wins at least two pawns' worth, at two
     search depths; `npm run validate` checks every puzzle again. Nothing else can simply be taken.
   - Saved with the lessons (no migration); no crowns, no effect on the level.
+- 2026-12-23 (round 14; the third of the four next steps): **Smaller mistakes come back too.**
+  - Blunders and missed chances were already saved for the daily review. The smaller mistakes the
+    look-back shows (at most three a game) now join them when a boss game ends, whether or not the
+    player opens the look-back. Kind `slip`, "Better move there" in the settings area.
+  - Big mistakes come first, and at most two of the day's five are small. A small one never makes a
+    comeback (no fanfare), is not saved where the position is saved already, and is the first to go
+    when the list is full (100).
+  - A saved mistake now keeps what had just happened in the game (`context`), so the review grades
+    a move there the way the game did. Optional fields: old saves and backups load as they are.
+- 2026-12-23 (round 15; the last of the four next steps): **Printed sheets for readers.**
+  - The picture recipe cards were already one page an opening, for players who don't read. The
+    same screen (Settings, Printables) now has a second style, Reader's sheets: the setup and its
+    moves in notation, why each first move is played, what to play against each answer under its
+    book name, and a fork, a pin and a skewer to find, with the answers upside down.
+  - Everything comes from the opening's lessons and tactics (`components/print/sheet.ts`), so a new
+    opening gets a sheet with no extra writing. The picture cards have not changed.

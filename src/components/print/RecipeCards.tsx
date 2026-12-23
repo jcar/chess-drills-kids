@@ -1,13 +1,16 @@
 // Printable picture recipe cards, one per installed opening: the dream setup on
 // a big board with numbered arrows for the player's moves, and the same moves as a
 // strip of circled numbers + piece pictures. No notation: a pre-reader follows
-// the numbers. Reached from the parent area; prints one card per page.
+// the numbers. Players who read have their own style (ReaderSheet.tsx). Reached from the
+// parent area; prints one page per opening.
 
 import { ArrowLeft, Castle, Crown, Printer, Shield, Star, Swords, type LucideIcon } from "lucide-react";
+import { useState } from "react";
 import { PLUGINS } from "../../plugins/registry.ts";
 import type { OpeningPlugin } from "../../plugins/types.ts";
 import { buildRecipe, recipeStages, type Recipe, type RecipeStage } from "./recipe.ts";
 import { PIECE_IMAGES } from "./pieces.ts";
+import { ReaderSheet } from "./ReaderSheet.tsx";
 import { StaticBoard, type BoardArrow } from "./StaticBoard.tsx";
 import "./print.css";
 
@@ -73,21 +76,33 @@ function Card({ plugin }: { plugin: OpeningPlugin }) {
   );
 }
 
+const STYLES = [
+  { id: "pictures", label: "Picture cards" },
+  { id: "reader", label: "Reader's sheets" },
+] as const;
+
 export function RecipeCards({ onExit }: { onExit: () => void }) {
+  const [style, setStyle] = useState<(typeof STYLES)[number]["id"]>("pictures");
   return (
     <div className="print-view h-app overflow-y-auto bg-slate-200 px-4 pb-8" data-testid="print-view">
       <div className="print-toolbar sticky top-0 z-10 mb-4 flex items-center justify-between gap-3 bg-slate-200/95 py-3">
         <button className="btn flex items-center gap-2 bg-slate-700 px-5 text-lg text-white" onClick={onExit}>
           <ArrowLeft size={22} /> Back
         </button>
-        <div className="hidden text-lg font-bold text-slate-700 sm:block">Recipe cards: one page each</div>
+        <div className="flex gap-1 rounded-2xl bg-slate-300 p-1" role="group" aria-label="What to print">
+          {STYLES.map((s) => (
+            <button key={s.id} className={`min-h-[48px] rounded-xl px-4 text-lg font-bold ${style === s.id ? "bg-white text-slate-900 shadow" : "text-slate-600"}`} aria-pressed={style === s.id} onClick={() => setStyle(s.id)}>
+              {s.label}
+            </button>
+          ))}
+        </div>
         <button className="btn flex items-center gap-2 bg-emerald-600 px-5 text-lg text-white" onClick={() => window.print()}>
           <Printer size={22} /> Print
         </button>
       </div>
-      {PLUGINS.map((p) => (
-        <Card key={p.id} plugin={p} />
-      ))}
+      {PLUGINS.map((p) =>
+        style === "reader" ? <ReaderSheet key={p.id} plugin={p} /> : <Card key={p.id} plugin={p} />,
+      )}
     </div>
   );
 }

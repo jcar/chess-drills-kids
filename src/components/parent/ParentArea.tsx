@@ -88,10 +88,10 @@ export function ParentArea({ onExit, onPrint, onTournamentWarmup }: { onExit: ()
           </div>
         </Section>
 
-        <Section title="Recipe cards">
-          <p className="mb-3 text-slate-300">One printable page per world: the setup on a big board, with numbered arrows for each move. No reading needed.</p>
+        <Section title="Printables">
+          <p className="mb-3 text-slate-300">One page per opening, in two styles. Picture cards need no reading: numbered arrows show each move. Reader's sheets have the moves, the ideas and three tricks to find.</p>
           <button className="btn flex items-center gap-2 bg-blue-600 px-6" onClick={onPrint} data-testid="open-print">
-            <Printer size={22} /> Open recipe cards
+            <Printer size={22} /> Open printables
           </button>
         </Section>
 

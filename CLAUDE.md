@@ -40,6 +40,8 @@ parent gate). Copy and adapt; never import across repos.
   plugins. `motifs.ts` reads a trick off the board; `puzzles.ts` picks a lesson's puzzles from
   `src/generated/tactics.json`, which `npm run tactics` finds and engine-checks. Progress is in
   `Profile.nodes` under `tactics.*`, as for the mates. Both pages of cards are `LessonCards.tsx`.
+- `src/components/print/`: one page per opening, as picture cards (`recipe.ts`) or reader's sheets
+  (`sheet.ts`). Both are built from the plugin; a sheet must fit one Letter page (`e2e/parent.spec.ts`).
 - `src/audio/`: `SoundEngine` (Web Audio), `VoiceCoach` (plays recorded clips, and nothing else).
 - `src/store/openings.ts`: which openings a player sees (`shownOpenings`). Each player can turn
   openings off in Settings; anything a player chooses from or reviews reads this, not the registry.

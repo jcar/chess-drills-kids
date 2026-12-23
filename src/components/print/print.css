@@ -1,4 +1,4 @@
-/* Printable recipe cards: one card per page, white paper, colours kept. */
+/* Printable cards and sheets: one page each, white paper, colours kept. */
 .recipe-card,
 .recipe-card * {
   -webkit-print-color-adjust: exact;

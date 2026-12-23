@@ -54,6 +54,14 @@ test("parent gate, add a player, switch, recipe cards", async ({ page }) => {
   expect(await cards.count()).toBeGreaterThan(0);
   expect(await cards.first().locator("svg.static-board image").count()).toBeGreaterThanOrEqual(16);
   expect(await cards.first().locator("svg.static-board line[data-arrow]").count()).toBeGreaterThan(2);
+  // The style for readers: one page an opening, with the moves written out.
+  await page.getByRole("button", { name: "Reader's sheets" }).click();
+  const sheets = page.getByTestId("reader-sheet");
+  await expect(sheets.first()).toBeVisible();
+  await expect(sheets.first()).toContainText("1. ");
+  await expect(cards).toHaveCount(0);
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString("latin1");
+  expect(pdf.match(/\/Type\s*\/Page\b/g), "one page each").toHaveLength(await sheets.count());
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page.getByTestId("parent-area")).toBeVisible();
 
