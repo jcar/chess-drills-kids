@@ -41,20 +41,18 @@ export function turn(p: Pos): Turned {
 export const indexOf = (t: Pick<Turned, "k" | "bk" | "sq">) => (CORNER.indexOf(t.bk) * 64 + t.k) * 64 + t.sq;
 
 let tables: Record<Heavy, Uint8Array> | null = null;
-let loading: Promise<void> | null = null;
 
 const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
-/** Load the tables (part of the app's own files, so this works offline). */
-export function loadTables(): Promise<void> {
-  loading ??= import("../generated/mateTables.json").then((m) => {
-    tables = { q: bytes(m.default.q), r: bytes(m.default.r) };
-  });
-  return loading;
+/** Put the tables (src/generated/mateTables.json) to use. The app fetches them in loadTables.ts. */
+export function setTables(data: Record<Heavy, string>): void {
+  tables = { q: bytes(data.q), r: bytes(data.r) };
 }
 
+export const haveTables = () => tables !== null;
+
 export function tableMove(p: Pos): Mv | null {
-  if (!tables) throw new Error("loadTables() first");
+  if (!tables) throw new Error("setTables() first");
   const t = turn(p);
   const v = tables[p.men[0].t][indexOf(t)];
   if (!v) return null;

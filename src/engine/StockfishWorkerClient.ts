@@ -2,7 +2,7 @@
 // public/stockfish/ (copied there by scripts/copy-stockfish.mjs) and run in a
 // Web Worker. Single-threaded means no SharedArrayBuffer and no COOP/COEP headers.
 
-import { download } from "../net/download.ts";
+import { downloadUntil } from "../net/download.ts";
 import { UciEngine, type EngineLike, type UciTransport } from "./uci.ts";
 
 const FILE = `${import.meta.env.BASE_URL}stockfish/stockfish`;
@@ -17,16 +17,8 @@ function rescueTransport(): UciTransport {
   let inner: UciTransport | null = null;
   let over = false;
   let urls: string[] = [];
-  /** Asks again until it has the file, for as long as this start has. */
-  const persist = async (url: string): Promise<Blob | null> => {
-    while (!over) {
-      const file = await download(url).catch(() => null);
-      if (file) return file;
-      await new Promise((r) => setTimeout(r, 1000));
-    }
-    return null;
-  };
-  void Promise.all([persist(`${FILE}.js`), persist(`${FILE}.wasm`)]).then(([js, wasm]) => {
+  const file = (ending: string) => downloadUntil(`${FILE}.${ending}`, () => over);
+  void Promise.all([file("js"), file("wasm")]).then(([js, wasm]) => {
     if (over || !js || !wasm) return;
     urls = [URL.createObjectURL(new Blob([js], { type: "text/javascript" })), URL.createObjectURL(new Blob([wasm], { type: "application/wasm" }))];
     // Stockfish reads the address of its .wasm from the part after the #.

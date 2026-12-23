@@ -707,3 +707,5 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   - After the warm-up and the Shield Check, the two are cards beside the openings on the choice screen,
     in their home-screen colours. A tap opens that path's next unfinished lesson, or its boss once all are
     done. It is still one lesson a session, the player still picks it, and any of them earns the third star.
+  - The checkmate tables are fetched through `net/download.ts` too: on the live app a freeze left that
+    lesson's loading screen up for good. That screen now has an exit.

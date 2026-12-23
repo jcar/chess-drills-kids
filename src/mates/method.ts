@@ -88,7 +88,7 @@ export function options(p: Pos): Option[] {
 
 export const posKey = (p: Pos) => [p.k, p.bk, ...p.men.map((m) => m.sq)].join(",");
 
-/** The method's move, or null if there is none. Needs loadTables() first when there is one piece. */
+/** The method's move, or null if there is none. Needs setTables() first when there is one piece. */
 export function advise(p: Pos): Mv | null {
   if (p.men.length === 1) return tableMove(p);
   return options(p)[0]?.m ?? null;

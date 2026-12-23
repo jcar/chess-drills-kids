@@ -7,9 +7,10 @@ import { MATES, MATE_LINES } from "../../lines/mates.ts";
 import { box, dist, inCheck, legalStart, look, moves, place, play, replies, sqName, toFen, type Heavy, type Pos } from "../board.ts";
 import { around, defend, MATE_LESSONS, randomStart, sortRound, trapPuzzle, verdictOf } from "../lessons.ts";
 import { advise, posKey, reasonFor } from "../method.ts";
-import { CORNER, loadTables } from "../table.ts";
+import tables from "../../generated/mateTables.json";
+import { CORNER, setTables } from "../table.ts";
 
-beforeAll(loadTables);
+beforeAll(() => setTables(tables));
 
 /** The longest a defence can last against the method from p; Infinity if it can go round in circles. */
 function lasts(p: Pos, memo: Map<string, number>, open = new Set<string>()): number {

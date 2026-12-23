@@ -62,6 +62,16 @@ async function attempt(url: string, init: RequestInit): Promise<Blob | null> {
   }
 }
 
+/** Asks again until it has the file, or until `over` says it is not wanted any more (null). */
+export async function downloadUntil(url: string, over: () => boolean): Promise<Blob | null> {
+  while (!over()) {
+    const file = await download(url).catch(() => null);
+    if (file) return file;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return null;
+}
+
 /** For tests. */
 export function forgetFrozen(): void {
   frozen = false;

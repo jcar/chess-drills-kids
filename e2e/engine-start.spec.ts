@@ -4,21 +4,25 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-/** `lost`: how many of the engine's requests on the separate connection never arrive either. */
-async function playFrozen(page: Page, lost: number) {
-  // The engine's own request, from inside its worker. (The separate ones are marked ?separate.)
-  await page.context().route("**/stockfish.wasm", () => {});
-  await page.addInitScript((lost) => {
+/** Files the app's code asks for never arrive the usual way, only on the separate connection. */
+const freezeUsual = (page: Page, lost = 0) =>
+  page.addInitScript((lost) => {
     const real = window.fetch;
     const rescued: string[] = ((window as unknown as { rescued: string[] }).rescued = []);
     window.fetch = (input, init) => {
       const url = String(input);
-      if (!/\.m4a|explorer|stockfish/.test(url)) return real(input, init);
+      if (!/\.m4a|explorer|stockfish|mateTables/.test(url)) return real(input, init);
       if (init?.credentials !== "omit" || (url.includes(".wasm") && lost-- > 0)) return new Promise(() => {});
       rescued.push(url);
       return real(`${url}?separate`, init);
     };
   }, lost);
+
+/** `lost`: how many of the engine's requests on the separate connection never arrive either. */
+async function playFrozen(page: Page, lost: number) {
+  // The engine's own request, from inside its worker. (The separate ones are marked ?separate.)
+  await page.context().route("**/stockfish.wasm", () => {});
+  await freezeUsual(page, lost);
   await page.goto("/?seed=7");
   await page.locator('[data-world="london-system"] ol button').first().click();
   await page.getByRole("button", { name: "Skip" }).click();
@@ -40,4 +44,15 @@ test("a lesson goes on when the connection freezes", async ({ page }) => {
 
 test("and when the first try on the separate connection is lost too", async ({ page }) => {
   await playFrozen(page, 1);
+});
+
+test("a checkmate lesson opens too, and can be left while it waits", async ({ page }) => {
+  await freezeUsual(page);
+  await page.goto("/?seed=4");
+  await page.getByTestId("finish-bar").click();
+  await page.getByRole("button", { name: "Checkmate or Stalemate?" }).click();
+  await expect(page.getByTestId("mate-lesson-loading")).toBeVisible();
+  await page.getByRole("button", { name: "exit, back home" }).click();
+  await page.getByRole("button", { name: "Checkmate or Stalemate?" }).click();
+  await expect(page.getByTestId("mate-lesson")).toBeVisible({ timeout: 20_000 });
 });

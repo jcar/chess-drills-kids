@@ -2,7 +2,7 @@
 // ending; three endings in a row for the boss; the sorting game and three endings with a
 // stalemate trap for the first lesson.
 
-import { Check, Crown, Eye, Hammer, Minus, Play, RotateCcw, Trophy, User } from "lucide-react";
+import { Check, Crown, Eye, Hammer, Minus, Play, RotateCcw, Trophy, User, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { speak, stopSpeaking } from "../../audio/VoiceCoach.ts";
 import { rngFromUrl } from "../../game/rng.ts";
@@ -10,9 +10,10 @@ import { CORE } from "../../lines/core.ts";
 import { MATES } from "../../lines/mates.ts";
 import type { Pos } from "../../mates/board.ts";
 import { randomStart, trapPuzzle, type MateLesson as Lesson } from "../../mates/lessons.ts";
-import { loadTables } from "../../mates/table.ts";
+import { loadTables } from "../../mates/loadTables.ts";
 import type { VoiceLine } from "../../plugins/types.ts";
 import { addXp, recordLessonStars, recordPlayDay } from "../../store/useProfileStore.ts";
+import { IconButton } from "../IconButton.tsx";
 import { WarmupShell } from "../warmups/WarmupShell.tsx";
 import { PlayOut, type WinInfo } from "./PlayOut.tsx";
 import { SortGame } from "./SortGame.tsx";
@@ -41,13 +42,19 @@ export function MateLesson({ lesson, onExit }: { lesson: Lesson; onExit: () => v
   useEffect(() => {
     let on = true;
     recordPlayDay();
-    void loadTables().then(() => on && setReady(true));
+    void loadTables(() => !on).then(() => on && setReady(true));
     return () => {
       on = false;
       stopSpeaking();
     };
   }, []);
-  if (!ready) return <div className="h-app" data-testid="mate-lesson-loading" />;
+  if (!ready)
+    return (
+      <div className="h-app flex flex-col p-4" data-testid="mate-lesson-loading">
+        <IconButton icon={X} label="Exit" name="exit, back home" onClick={onExit} />
+        <Crown size={96} className="m-auto animate-pulse text-violet-400" aria-hidden />
+      </div>
+    );
   return <Run key={run} lesson={lesson} onExit={onExit} onAgain={() => setRun(run + 1)} />;
 }
 
