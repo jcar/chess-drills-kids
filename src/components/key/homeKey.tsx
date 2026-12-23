@@ -25,7 +25,7 @@ export function homeKey(): KeyGroup[] {
       items: [
         { icon: <BeltKnot belt="yellow" size={34} />, name: "Belt", text: "Your rank, from white to black. Tap it to see what the next belt needs." },
         { icon: <Star size={22} className="fill-amber-400 text-amber-400" />, name: "Star and number", text: "Points. Every good move in a lesson earns some." },
-        { icon: <Play size={22} className="fill-current" />, name: "Play today", text: "A short daily session: a warm-up, a review of old positions and the next lesson." },
+        { icon: <Play size={22} className="fill-current" />, name: "Play today", text: "A short daily session: a warm-up, a review of old positions, then a lesson from the opening you pick, Tactics or Finish the Game." },
         { icon: <Lock size={22} />, name: "Settings", text: "For grown-ups: players, levels, which openings show, backup and updates." },
       ],
     },

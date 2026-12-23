@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
-import { findNode } from "./plugins/registry.ts";
 import { primeAudioOnFirstTap } from "./audio/VoiceCoach.ts";
-import { LessonRunner } from "./components/lesson/LessonRunner.tsx";
+import { AnyLesson } from "./components/AnyLesson.tsx";
 import { FinishScreen } from "./components/mates/FinishScreen.tsx";
-import { MateLesson } from "./components/mates/MateLesson.tsx";
-import { TacticsLesson } from "./components/tactics/TacticsLesson.tsx";
 import { TacticsScreen } from "./components/tactics/TacticsScreen.tsx";
 import { findMateLesson } from "./mates/lessons.ts";
 import { findTacticLesson } from "./tactics/puzzles.ts";
@@ -17,7 +14,8 @@ import { DailySession } from "./components/session/DailySession.tsx";
 import { TournamentWarmup } from "./components/session/TournamentWarmup.tsx";
 import { closeSession, openTournamentWarmup, useSessionNav } from "./components/session/nav.ts";
 
-type View = { name: "map" } | { name: "finish" | "tactics" } | { name: "lesson"; nodeId: string };
+type Page = "map" | "finish" | "tactics";
+type View = { name: Page } | { name: "lesson"; nodeId: string };
 
 export default function App() {
   const [view, setView] = useState<View>({ name: "map" });
@@ -49,12 +47,9 @@ export default function App() {
   if (session?.view === "tournament") return <TournamentWarmup key={session.startedAt} onExit={closeSession} />;
 
   if (view.name === "lesson") {
-    const mate = findMateLesson(view.nodeId);
-    if (mate) return <MateLesson key={view.nodeId} lesson={mate} onExit={() => setView({ name: "finish" })} />;
-    const tactic = findTacticLesson(view.nodeId);
-    if (tactic) return <TacticsLesson key={view.nodeId} lesson={tactic} onExit={() => setView({ name: "tactics" })} />;
-    const found = findNode(view.nodeId);
-    if (found) return <LessonRunner key={view.nodeId} plugin={found.plugin} node={found.node} onExit={() => setView({ name: "map" })} />;
+    // Back to the page the lesson was picked from.
+    const from: Page = findMateLesson(view.nodeId) ? "finish" : findTacticLesson(view.nodeId) ? "tactics" : "map";
+    return <AnyLesson id={view.nodeId} onExit={() => setView({ name: from })} />;
   }
   const open = (nodeId: string) => setView({ name: "lesson", nodeId });
   if (view.name === "tactics") return <TacticsScreen onOpen={open} onExit={() => setView({ name: "map" })} />;

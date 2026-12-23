@@ -117,7 +117,7 @@ test("turn an opening off for one player and on again without losing progress", 
   const session = page.getByTestId("session");
   await expect(session).toHaveAttribute("data-step", "pick-world");
   await expect(session.getByRole("button", { name: TITLE })).toHaveCount(0);
-  await expect(session.locator("button[aria-label]").filter({ hasNot: page.locator("svg.lucide-x") })).toHaveCount(all - 1);
+  await expect(session.getByTestId("today-opening")).toHaveCount(all - 1);
   await page.screenshot({ path: `test-results/picker-play-today-${test.info().project.name}.png` });
   await page.getByRole("button", { name: "back home" }).click();
 

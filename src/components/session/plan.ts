@@ -1,8 +1,7 @@
 // The daily session's order (SPEC §12, round 2): warm-up → Shield Check (only if
-// something is due) → the player picks a world → its next lesson → "Great practice
-// today!". About ten minutes. Pure, so it is unit-tested.
+// something is due) → the player picks an opening, "Tactics" or "Finish the Game" → its
+// next lesson → "Great practice today!". About ten minutes. Pure, so it is unit-tested.
 
-import type { OpeningNode, OpeningPlugin } from "../../plugins/types.ts";
 import type { Profile } from "../../store/useProfileStore.ts";
 
 export type SessionStep = "warmup" | "shield" | "pick-world" | "lesson" | "done";
@@ -21,10 +20,10 @@ export function nextStep(step: SessionStep, dueCount: number): SessionStep {
   }
 }
 
-/** The world's first unfinished lesson; once all are done, its boss (or last) node for more practice. */
-export function nextLessonNode(plugin: OpeningPlugin, profile: Profile): OpeningNode {
-  const open = plugin.nodes.find((n) => !profile.nodes[n.id]?.completed);
-  return open ?? plugin.nodes.find((n) => n.kind === "boss") ?? plugin.nodes[plugin.nodes.length - 1];
+/** The first unfinished lesson of a path; once all are done, its boss (or last) one for more practice. */
+export function nextLesson<L extends { id: string; kind: string }>(lessons: readonly L[], profile: Profile): L {
+  const open = lessons.find((n) => !profile.nodes[n.id]?.completed);
+  return open ?? lessons.find((n) => n.kind === "boss") ?? lessons[lessons.length - 1];
 }
 
 /** One star for each part done: warm-up, Shield Check (counts when nothing was due), lesson. */

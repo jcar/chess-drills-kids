@@ -703,3 +703,7 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   voice clips, the bot's opening data and the engine's second try all use it.
   A real freeze was got around this way on the live app. The separate connection can fail as well, so
   the engine's second start keeps asking for its files until its time runs out.
+- 2026-12-23 (round 18): **"Play today" offers Tactics and Finish the Game too.**
+  - After the warm-up and the Shield Check, the two are cards beside the openings on the choice screen,
+    in their home-screen colours. A tap opens that path's next unfinished lesson, or its boss once all are
+    done. It is still one lesson a session, the player still picks it, and any of them earns the third star.

@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import london from "../../../plugins/openings/london-system/index.ts";
 import type { OpeningNode, OpeningPlugin } from "../../../plugins/types.ts";
 import { newProfile } from "../../../store/useProfileStore.ts";
+import { MATE_LESSONS } from "../../../mates/lessons.ts";
+import { TACTIC_LESSONS } from "../../../tactics/puzzles.ts";
 import { pickWarmup } from "../../../warmups/schedule.ts";
-import { nextLessonNode, nextStep, sessionStars } from "../plan.ts";
+import { nextLesson, nextStep, sessionStars } from "../plan.ts";
 
 const n = (id: string, order: number, kind: OpeningNode["kind"] = "concept"): OpeningNode => ({ ...london.nodes[0], id: `london-system.${id}`, order, kind });
 const world: OpeningPlugin = { ...london, nodes: [n("a", 1), n("b", 2), n("boss", 3, "boss")] };
@@ -21,10 +23,19 @@ describe("daily session plan", () => {
 
   it("the next lesson is the world's first unfinished one, then its boss", () => {
     const p = newProfile("p1", "P");
-    expect(nextLessonNode(world, p).id).toBe("london-system.a");
-    expect(nextLessonNode(world, { ...p, nodes: { "london-system.a": done } }).id).toBe("london-system.b");
+    expect(nextLesson(world.nodes, p).id).toBe("london-system.a");
+    expect(nextLesson(world.nodes, { ...p, nodes: { "london-system.a": done } }).id).toBe("london-system.b");
     const all = { ...p, nodes: Object.fromEntries(world.nodes.map((x) => [x.id, done])) };
-    expect(nextLessonNode(world, all).id).toBe("london-system.boss");
+    expect(nextLesson(world.nodes, all).id).toBe("london-system.boss");
+  });
+
+  it("Tactics and Finish the Game go the same way", () => {
+    const p = newProfile("p1", "P");
+    for (const lessons of [TACTIC_LESSONS, MATE_LESSONS] as { id: string; kind: string }[][]) {
+      const after = (n: number) => nextLesson(lessons, { ...p, nodes: Object.fromEntries(lessons.slice(0, n).map((l) => [l.id, done])) });
+      lessons.forEach((l, i) => expect(after(i).id).toBe(l.id));
+      expect(after(lessons.length).kind).toBe("boss");
+    }
   });
 
   it("one star per part done", () => {
