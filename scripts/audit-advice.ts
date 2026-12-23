@@ -98,9 +98,9 @@ const hints = { none: 0, kept: 0, hunt: 0, replaced: 0 };
 const lossBands = { sound: 0, okay: 0, weak: 0 };
 const weakest: string[] = [];
 const replaced: string[] = [];
-/** Guided positions with an arrow: does "Why?" have an answer? */
-const whys = { yes: 0, no: 0 };
-const said = new Set<string>();
+/** "Why?" for the move advised in each position: a lesson's own words, what the board shows, or nothing. */
+const reasons = { lesson: 0, board: 0, none: 0 };
+const unexplained = new Set<string>();
 
 async function playStage(plugin: OpeningPlugin, node: OpeningNode, stage: "guided" | "recall", seed: number) {
   const rng = seededRng(seed * 7919 + (stage === "guided" ? 1 : 2));
@@ -147,9 +147,9 @@ async function playStage(plugin: OpeningPlugin, node: OpeningNode, stage: "guide
       const now = advice.move ? moveFromUci(fen, advice.move)?.san : null;
       replaced.push(`${node.id} [${stage}] ${was} → ${now} after: ${game.history().join(" ") || "(start)"}`);
     }
-    if (stage === "guided" && lessonArrows.length) {
-      whys[advice.why ? "yes" : "no"]++;
-      said.add(`${moveFromUci(fen, advice.move ?? "")?.san}: ${advice.why?.voiceText ?? "(no reason)"}`);
+    if (advice.move) {
+      reasons[!advice.why ? "none" : advice.why.voiceId.startsWith("why.") ? "board" : "lesson"]++;
+      if (!advice.why) unexplained.add(`${node.id} [${stage}] ${moveFromUci(fen, advice.move)?.san} after: ${game.history().join(" ") || "(start)"}`);
     }
     let next: { uci: string; playedCp: number } | null = null;
     for (const s of shown) {
@@ -200,10 +200,11 @@ for (const f of list) {
   console.log(`✗ ${f.node} [${f.stage}, ${f.source}] ${f.san} → ${f.verdict} (loses ${f.loss}, best ${f.best}) ×${f.times}\n    coach: ${f.says}\n    after: ${f.moves || "(start)"}  (seed ${f.seed})`);
 }
 const hits = list.reduce((n, f) => n + f.times, 0);
-if (process.argv.includes("--weak")) for (const w of [...said].sort()) console.log(`? ${w}`);
+if (process.argv.includes("--weak")) for (const w of [...unexplained].sort()) console.log(`? no reason: ${w}`);
 if (process.argv.includes("--weak")) for (const w of [...new Set(replaced)].sort()) console.log(`~ ${w}`);
 if (process.argv.includes("--weak")) for (const w of [...new Set(weakest)]) console.log(`· ${w}`);
-console.log(`Lesson's own hint: kept ${hints.kept}, set aside for a hunt ${hints.hunt}, replaced ${hints.replaced}, none here ${hints.none}. "Why?" answers ${whys.yes} of ${whys.yes + whys.no} Guided arrows.`);
+console.log(`Lesson's own hint: kept ${hints.kept}, set aside for a hunt ${hints.hunt}, replaced ${hints.replaced}, none here ${hints.none}.`);
+console.log(`"Why?" answers ${reasons.lesson + reasons.board} of ${reasons.lesson + reasons.board + reasons.none} moves: ${reasons.lesson} in a lesson's words, ${reasons.board} from the board, ${reasons.none} with nothing to say.`);
 console.log(`Advised moves vs the engine's best: within 45 cp ${lossBands.sound}, 46 to 94 cp ${lossBands.okay}, 95 to 149 cp ${lossBands.weak}.`);
 console.log(`\n${level}: ${positions} positions, ${advised} pieces of advice, ${hits} contradicted (${list.length} different), ${silent} positions with no advice. ${Math.round((Date.now() - started) / 1000)} s.`);
 process.exit(list.length ? 1 : 0);

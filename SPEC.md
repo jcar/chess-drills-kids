@@ -630,3 +630,14 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
     the coach says so at the end, since no single move explains it.
   - Advanced also shows the move in notation. Ten new clips ($0.12), including two belt lines that still
     said "both world bosses" from when there were two openings.
+- 2026-12-23 (round 11; the user: "start filling in the 'why?' gaps next"): **"Why?" answers most moves.**
+  - The button only knew what a lesson had said about a move, so ordinary good moves (taking a
+    free piece, bringing a knight out, guarding a pawn) had no answer. `src/game/reasons.ts` now
+    reads the reason off the board, in any opening, after the lesson's own words and its
+    sibling lessons' have been tried.
+  - **Only true reasons.** Each rule checks what its line says: exchanges are counted to the end
+    before a capture is called free or a good deal, and "attacks" means a legal capture. It
+    explains the move the advice chose and never judges one. Quiet regrouping moves that fit no
+    rule still get no answer.
+  - 26 lines, the same at every level. `npm run audit:advice` reports how many moves are explained and by
+    what; `-- --weak` lists the ones that are not.

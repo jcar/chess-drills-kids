@@ -16,6 +16,7 @@ import { coachAnalysis, gradeMove, huntFor, SERIOUS, THRESHOLDS, type CoachSearc
 import { principleNudge } from "../engine/principles.ts";
 import type { Analysis, EngineLike } from "../engine/uci.ts";
 import type { DrawableShape, OpeningNode, VoiceLine } from "../plugins/types.ts";
+import { boardReason } from "./reasons.ts";
 
 export interface Advice {
   fen: string;
@@ -29,7 +30,7 @@ export interface Advice {
   shapes: DrawableShape[];
   /** Something to find first: a checkmate, a free piece, a piece to take back. */
   hunt: Hunt | null;
-  /** Why `move`, in a line the lesson already has recorded (the "Why?" button). */
+  /** Why `move` (the "Why?" button): a lesson's own words, else what the board shows. */
   why: VoiceLine | null;
   /** The engine was interrupted: ask again rather than keep this. */
   aborted: boolean;
@@ -220,5 +221,5 @@ export async function advise(engine: EngineLike, fen: string, node: OpeningNode 
   // What Watch just showed is always right to play, too.
   const watched = practice && node ? watchOf(node).get(epd(fen))?.uci : undefined;
   const moves = [...new Set([...(move ? [move] : []), ...kept.map((k) => k.uci), ...answers, ...(watched ? [watched] : [])])];
-  return { fen, move, moves, cp: move ? cpOf(move) : null, shapes, hunt, why: move ? reasonFor(node, fen, move, ctx.siblings) : null, aborted };
+  return { fen, move, moves, cp: move ? cpOf(move) : null, shapes, hunt, why: move ? (reasonFor(node, fen, move, ctx.siblings) ?? boardReason(fen, move, ctx.last)) : null, aborted };
 }
