@@ -117,6 +117,7 @@ export function ShieldCheck({
           playerColor={card.playerColor}
           node={card.source === "drill" ? findNode(card.nodeId)?.node : undefined}
           locked={finished}
+          context={card.context}
           onBusy={setBusy}
           ghost={isComeback(card) ? ghost : undefined}
           onDone={(sound, info) => void done(sound, info)}

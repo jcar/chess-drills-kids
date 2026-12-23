@@ -6,7 +6,7 @@ import { CORE } from "../../lines/core.ts";
 import { PROGRESS } from "../../lines/progress.ts";
 import { costOf, MAX_MOMENTS, pickMoments, type PlayedMove } from "../lookBack.ts";
 
-const mv = (o: Partial<PlayedMove>): PlayedMove => ({ fen: START_FEN, san: "e4", verdict: "great", bestCp: 20, playedCp: 20, mates: false, line: null, praise: null, replyUci: null, ...o });
+const mv = (o: Partial<PlayedMove>): PlayedMove => ({ fen: START_FEN, san: "e4", verdict: "great", bestSan: null, bestCp: 20, playedCp: 20, mates: false, line: null, praise: null, replyUci: null, ...o });
 const slip = (o: Partial<PlayedMove> = {}) => mv({ verdict: "slip", bestCp: 30, playedCp: -90, ...o });
 
 describe("pickMoments", () => {

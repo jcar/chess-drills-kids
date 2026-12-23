@@ -48,7 +48,7 @@ export function MissedPositions({ profile, ask }: { profile: Profile; ask: (r: C
       }
     >
       {!chosen ? (
-        <p className="text-slate-400">Nothing yet. When {profile.name} blunders, misses a take-back, a free piece, a checkmate or a threat, the position shows up here.</p>
+        <p className="text-slate-400">Nothing yet. When {profile.name} blunders, misses a take-back, a free piece, a checkmate or a threat, or a boss game turns on a smaller mistake, the position shows up here and in the daily review.</p>
       ) : (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div>

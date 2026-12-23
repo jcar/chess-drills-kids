@@ -12,6 +12,8 @@ import type { OpeningPlugin } from "../plugins/types.ts";
 import { updateProfile, type MissedPosition, type Profile, type ReviewCard } from "./useProfileStore.ts";
 
 export const DAILY_LIMIT = 5;
+/** Smaller mistakes among them, so they never crowd out the plan and the big ones. */
+export const DAILY_SLIPS = 2;
 
 const scheduler = fsrs({ enable_fuzz: false, enable_short_term: false, learning_steps: [], relearning_steps: [] });
 
@@ -73,7 +75,7 @@ export function syncCards(profile: Profile, plugins: OpeningPlugin[], now: Date)
   }
   for (const m of profile.missed) {
     const id = missedCardId(m.id);
-    cards[id] = profile.cards[id] ?? { id, source: "missed", fen: m.fen, playerColor: m.playerColor, nodeId: m.nodeId, fsrs: fresh };
+    cards[id] = profile.cards[id] ?? { id, source: "missed", fen: m.fen, playerColor: m.playerColor, nodeId: m.nodeId, ...(m.kind === "slip" ? { slip: true as const } : {}), ...(m.context ? { context: m.context } : {}), fsrs: fresh };
   }
   // Keep drill cards of nodes that are no longer listed (a plugin update): their history is the player's.
   for (const [id, c] of Object.entries(profile.cards)) if (!cards[id] && c.source === "drill") cards[id] = c;
@@ -88,20 +90,25 @@ export function reviewedToday(cards: Record<string, ReviewCard>, now: Date): num
   return Object.values(cards).filter((c) => typeof c.fsrs.last_review === "string" && localDay(new Date(c.fsrs.last_review)) === today).length;
 }
 
+const rank = (c: ReviewCard) => (c.source !== "missed" ? 2 : c.slip ? 1 : 0);
+
 /**
  * Today's Shield Check: cards due by the end of today, most overdue first (missed
- * positions win ties), capped so a player never sees more than `limit` in a day.
+ * positions win ties, big mistakes before small), capped so a player never sees more
+ * than `limit` in a day, or more than DAILY_SLIPS small ones.
  */
 export function dueToday(cards: Record<string, ReviewCard>, now: Date, limit = DAILY_LIMIT): ReviewCard[] {
   const room = limit - reviewedToday(cards, now);
   if (room <= 0) return [];
   const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
   const today = localDay(now);
+  let slips = DAILY_SLIPS - reviewedToday(Object.fromEntries(Object.entries(cards).filter(([, c]) => c.slip)), now);
   return Object.values(cards)
     .filter((c) => typeof c.fsrs.last_review !== "string" || localDay(new Date(c.fsrs.last_review)) !== today)
     .map((c) => ({ c, due: fromStored(c.fsrs, now).due.getTime() }))
     .filter((x) => x.due < endOfDay)
-    .sort((a, b) => a.due - b.due || (a.c.source === b.c.source ? a.c.id.localeCompare(b.c.id) : a.c.source === "missed" ? -1 : 1))
+    .sort((a, b) => a.due - b.due || rank(a.c) - rank(b.c) || a.c.id.localeCompare(b.c.id))
+    .filter((x) => !x.c.slip || slips-- > 0)
     .slice(0, room)
     .map((x) => x.c);
 }
@@ -128,12 +135,13 @@ export const COMEBACK_MIN_DAYS = 7;
 
 /**
  * "You used to miss this": the oldest missed position at least COMEBACK_MIN_DAYS old,
- * not yet beaten, with a real move to replay (Threat Check misses have none).
+ * not yet beaten, with a real move to replay (Threat Check misses have none). Smaller
+ * mistakes are reviewed, but are not worth a fanfare.
  * Returns the missed id, or null.
  */
 export function comebackCandidate(missed: MissedPosition[], now: Date, minDays = COMEBACK_MIN_DAYS): MissedPosition | null {
   const cutoff = now.getTime() - minDays * 86_400_000;
-  return missed.filter((m) => !m.beatenAt && m.playedSan && m.at && new Date(m.at).getTime() <= cutoff).sort((a, b) => a.at.localeCompare(b.at))[0] ?? null;
+  return missed.filter((m) => m.kind !== "slip" && !m.beatenAt && m.playedSan && m.at && new Date(m.at).getTime() <= cutoff).sort((a, b) => a.at.localeCompare(b.at))[0] ?? null;
 }
 
 /**

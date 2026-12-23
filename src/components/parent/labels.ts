@@ -9,6 +9,7 @@ export const MISS_LABEL: Record<MissKind, string> = {
   "missed-gift": "Missed free piece",
   "missed-mate": "Missed checkmate",
   threat: "Missed threat",
+  slip: "Better move there",
 };
 
 export const MISS_TONE: Record<MissKind, string> = {
@@ -17,6 +18,7 @@ export const MISS_TONE: Record<MissKind, string> = {
   "missed-gift": "bg-amber-600",
   "missed-mate": "bg-violet-600",
   threat: "bg-sky-700",
+  slip: "bg-slate-600",
 };
 
 /** One line per level, built from the level's settings so it can't drift. */

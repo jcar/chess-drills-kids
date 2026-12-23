@@ -4,10 +4,11 @@
 // saves; a restore is accepted only if it looks like our profiles, then goes
 // through migrateProfiles. Kept pure (except downloadJson) so it is unit-tested.
 
+import type { PieceSymbol, Square } from "chess.js";
 import { Chess } from "chess.js";
 import type { Level } from "../game/levels.ts";
 import { BELTS, type BeltId } from "../game/belts.ts";
-import { emptyStats, migrateProfiles, MAX_MISSED, type Crown, type MissedPosition, type NodeProgress, type Profile, type ProfileStats, type ProfilesState, type ReviewCard } from "./useProfileStore.ts";
+import { emptyStats, migrateProfiles, MAX_MISSED, type Crown, type MissContext, type MissedPosition, type NodeProgress, type Profile, type ProfileStats, type ProfilesState, type ReviewCard } from "./useProfileStore.ts";
 
 export const BACKUP_KIND = "opening-quest-profiles";
 export const BACKUP_VERSION = 1;
@@ -37,7 +38,15 @@ const str = (x: unknown): string | null => (typeof x === "string" ? x : null);
 
 const CROWNS: Crown[] = ["none", "bronze", "silver", "gold"];
 const LEVELS: Level[] = ["starter", "club", "advanced"];
-const KINDS: MissedPosition["kind"][] = ["blunder", "missed-recapture", "missed-gift", "missed-mate", "threat"];
+const KINDS: MissedPosition["kind"][] = ["blunder", "missed-recapture", "missed-gift", "missed-mate", "threat", "slip"];
+
+/** What had just happened in the game; dropped if it has the wrong shape. */
+function cleanContext(raw: unknown): { context?: MissContext } {
+  if (!isObj(raw)) return {};
+  const last = isObj(raw.last) && typeof raw.last.to === "string" && /^[a-h][1-8]$/.test(raw.last.to) ? raw.last : null;
+  const captured = last && typeof last.captured === "string" && /^[pnbrq]$/.test(last.captured) ? { captured: last.captured as PieceSymbol } : {};
+  return { context: { ...(typeof raw.prevPlayedCp === "number" ? { prevPlayedCp: raw.prevPlayedCp } : {}), ...(last ? { last: { to: last.to as Square, ...captured } } : {}) } };
+}
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** Backups made before v4 call the player's side `kidColor`. */
 const sideOf = (x: Record<string, unknown>): "w" | "b" => ((x.playerColor ?? x.kidColor) === "b" ? "b" : "w");
@@ -81,6 +90,7 @@ function cleanMissed(raw: unknown): MissedPosition[] {
       bestSan: str(m.bestSan),
       nodeId: str(m.nodeId) ?? "",
       at: str(m.at) ?? "",
+      ...cleanContext(m.context),
       ...(str(m.beatenAt) ? { beatenAt: str(m.beatenAt)! } : {}),
     }))
     .slice(-MAX_MISSED);
@@ -97,6 +107,8 @@ function cleanCards(raw: unknown): Record<string, ReviewCard> {
       fen: c.fen,
       playerColor: sideOf(c),
       nodeId: str(c.nodeId) ?? "",
+      ...(c.slip === true ? { slip: true as const } : {}),
+      ...cleanContext(c.context),
       fsrs: c.fsrs,
     };
   }

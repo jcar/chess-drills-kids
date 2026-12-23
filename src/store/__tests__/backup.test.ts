@@ -122,6 +122,18 @@ describe("backup: belts and stats (v3)", () => {
     expect(old.ok && old.state.profiles[0].belt).toBe("white");
   });
 
+  it("keeps smaller mistakes and what had happened before them, and drops a broken context", () => {
+    const s = sample();
+    const m = { ...s.profiles[0].missed[0], kind: "slip" as const, context: { prevPlayedCp: 25, last: { to: "f4" as const, captured: "b" as const } } };
+    s.profiles[0].missed = [m, { ...m, id: "m2" }];
+    s.profiles[0].cards = { "missed:m1": { ...s.profiles[0].cards.c1, id: "missed:m1", source: "missed", slip: true, context: m.context } };
+    const file = JSON.parse(JSON.stringify(makeBackup(s))) as { state?: unknown };
+    expect(parseBackup(file)).toEqual({ ok: true, state: s });
+    const text = JSON.stringify(file).replaceAll('"to":"f4"', '"to":"z9"').replaceAll('"prevPlayedCp":25', '"prevPlayedCp":"x"');
+    const res = parseBackupText(text);
+    expect(res.ok && res.state.profiles[0].missed[0].context).toEqual({});
+  });
+
   it("keeps an Advanced player's level", () => {
     const s = sample();
     s.profiles[1].level = "advanced";

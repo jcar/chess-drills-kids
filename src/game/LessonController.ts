@@ -513,7 +513,7 @@ export class LessonController {
 
     const kind = MISS_KINDS[g.verdict];
     if (kind && !g.aborted) {
-      this.deps.onMissed({ fen: fenBefore, playerColor: this.player, kind, playedSan: g.san, bestSan: g.bestSan, nodeId: this.node.id });
+      this.deps.onMissed({ fen: fenBefore, playerColor: this.player, kind, playedSan: g.san, bestSan: g.bestSan, nodeId: this.node.id, context: { prevPlayedCp: step.prevPlayedCp, last: step.lastOpp } });
     }
 
     // Practice stages: show, explain, rewind.
@@ -769,9 +769,22 @@ export class LessonController {
     return { safe, plan, ready, total: [safe, plan, ready].filter(Boolean).length };
   }
 
+  /**
+   * The moves the look-back will show. The smaller mistakes among them join the daily
+   * review here; blunders and missed chances were saved when they were played.
+   */
+  private lookBack(): Moment[] {
+    const moments = pickMoments(this.bossLog);
+    for (const m of moments) {
+      if (m.kind !== "mistake" || MISS_KINDS[m.verdict]) continue;
+      this.deps.onMissed({ fen: m.fen, playerColor: this.player, kind: "slip", playedSan: m.san, bestSan: m.bestSan, nodeId: this.node.id, context: { prevPlayedCp: m.prevPlayedCp, last: m.last } });
+    }
+    return moments;
+  }
+
   private async scoreBoss(run: number) {
     const stars = this.computeStars();
-    const moments = pickMoments(this.bossLog);
+    const moments = this.lookBack();
     this.set({ phase: "boss-result", stars, moments, busy: true, shapes: this.node.evaluateStructure(new Chess(this.game.fen()), [...this.history]).celebrationShapes ?? [] });
     const solo = this.state.cluesUsed === 0;
     const levelChange = this.deps.onFinished(stars.total, this.state.persona, this.state.xp, { clean: this.state.blunders === 0, solo });
@@ -814,7 +827,7 @@ export class LessonController {
     if (fromBoss) {
       // The game ended before the boss count: still award stars for the boss game.
       const stars = this.computeStars();
-      this.set({ stars, moments: pickMoments(this.bossLog) });
+      this.set({ stars, moments: this.lookBack() });
       this.deps.onFinished(outcome === "won" ? 3 : stars.total, this.state.persona, this.state.xp, { clean: this.state.blunders === 0, solo: this.state.cluesUsed === 0 });
     }
     this.set({ phase: "game-over", outcome, busy: true, offer: false, hunt: null });

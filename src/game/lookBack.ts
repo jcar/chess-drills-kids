@@ -16,6 +16,8 @@ export interface PlayedMove {
   fen: string;
   san: string;
   verdict: Verdict;
+  /** The strongest move there, if known. */
+  bestSan: string | null;
   bestCp: number;
   playedCp: number;
   mates: boolean;
@@ -33,6 +35,8 @@ export interface Moment {
   kind: "mistake" | "best";
   fen: string;
   san: string;
+  verdict: Verdict;
+  bestSan: string | null;
   move: [Square, Square];
   /** Said while the move is shown. */
   line: VoiceLine;
@@ -59,13 +63,13 @@ export function costOf(m: PlayedMove): number {
 }
 
 export function played(fen: string, g: Grade, ctx: { prevPlayedCp?: number; last?: LastMove }): PlayedMove {
-  return { fen, san: g.san, verdict: g.verdict, bestCp: g.bestCp, playedCp: g.playedCp, mates: g.mates, line: g.line, praise: g.praise, replyUci: g.refutationUci, ...ctx };
+  return { fen, san: g.san, verdict: g.verdict, bestSan: g.bestSan, bestCp: g.bestCp, playedCp: g.playedCp, mates: g.mates, line: g.line, praise: g.praise, replyUci: g.refutationUci, ...ctx };
 }
 
 function moment(m: PlayedMove, kind: Moment["kind"]): Moment {
   const game = new Chess(m.fen);
   const mv = game.move(m.san);
-  const base = { kind, fen: m.fen, san: m.san, move: [mv.from, mv.to] as [Square, Square], prevPlayedCp: m.prevPlayedCp, last: m.last };
+  const base = { kind, fen: m.fen, san: m.san, verdict: m.verdict, bestSan: m.bestSan, move: [mv.from, mv.to] as [Square, Square], prevPlayedCp: m.prevPlayedCp, last: m.last };
   if (kind === "best") return { ...base, line: PROGRESS.lookBack.best, shapes: [] };
   // Only a move that really lost something gets a red arrow; the others were just not the strongest.
   const threat = m.verdict === "blunder" && m.replyUci ? translateThreat(game.fen(), m.replyUci, -m.playedCp) : null;

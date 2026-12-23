@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import london from "../../plugins/openings/london-system/index.ts";
 import type { OpeningPlugin } from "../../plugins/types.ts";
 import { after } from "../../chess/position.ts";
-import { DAILY_LIMIT, dueToday, fromStored, missedCardId, nodeDrills, rateCard, reviewedToday, syncCards, toStored } from "../review.ts";
+import { comebackCandidate, DAILY_LIMIT, dueToday, fromStored, missedCardId, nodeDrills, rateCard, reviewedToday, syncCards, toStored } from "../review.ts";
 import { newProfile, type MissedPosition, type Profile, type ReviewCard } from "../useProfileStore.ts";
 
 const node = london.nodes[0];
@@ -85,6 +85,19 @@ describe("scheduling", () => {
     expect(tomorrow.slice(3).every((id) => rest.some((c) => c.id === id))).toBe(true);
   });
 
+  it("big mistakes come first, and at most two small ones a day", () => {
+    const small = (id: string): MissedPosition => ({ ...missed(id), kind: "slip", context: { prevPlayedCp: 30, last: { to: "e5" } } });
+    const p = { ...withDone(newProfile("p1", "P")), missed: [small("a1"), small("a2"), small("a3"), missed("z1")] };
+    let cards = syncCards(p, [plugin], NOW);
+    expect(cards[missedCardId("a1")]).toMatchObject({ slip: true, context: { prevPlayedCp: 30, last: { to: "e5" } } });
+    const due = dueToday(cards, NOW);
+    expect(due.map((c) => c.id)).toEqual([missedCardId("z1"), missedCardId("a1"), missedCardId("a2"), `drill:${node.id}:0`, `drill:${node.id}:1`]);
+    // Two small ones done today: the third waits until tomorrow.
+    for (const c of due.slice(1, 3)) cards = { ...cards, [c.id]: rateCard(c, true, NOW) };
+    expect(dueToday(cards, NOW).some((c) => c.slip)).toBe(false);
+    expect(dueToday(cards, day(1)).map((c) => c.id)).toContain(missedCardId("a3"));
+  });
+
   it("a card due later today counts as due today", () => {
     const card = Object.values(many(1))[0];
     const rated = rateCard(card, false, day(-1, 20));
@@ -99,10 +112,12 @@ describe("scheduling", () => {
 });
 
 describe("comebacks (you used to miss this)", () => {
+  it("a smaller mistake never makes a comeback", () => {
+    expect(comebackCandidate([{ ...missed("a"), kind: "slip", at: day(-20).toISOString() }], NOW)).toBeNull();
+  });
   const old = (id: string, daysAgo: number, extra: Partial<MissedPosition> = {}): MissedPosition => ({ ...missed(id), at: day(-daysAgo).toISOString(), ...extra });
 
   it("picks the oldest unbeaten miss at least a week old, with a move to replay", async () => {
-    const { comebackCandidate } = await import("../review.ts");
     expect(comebackCandidate([old("a", 3)], NOW)).toBeNull();
     expect(comebackCandidate([old("a", 8), old("b", 12)], NOW)?.id).toBe("b");
     expect(comebackCandidate([old("b", 12, { beatenAt: NOW.toISOString() }), old("a", 8)], NOW)?.id).toBe("a");

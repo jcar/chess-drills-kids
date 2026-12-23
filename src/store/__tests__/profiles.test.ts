@@ -9,6 +9,7 @@ import {
   clearMissed,
   CREST_IDS,
   deleteMissed,
+  MAX_MISSED,
   MAX_NAME_LENGTH,
   profilesStore,
   recordLessonStars,
@@ -180,6 +181,21 @@ describe("saved data from before the kid → player rename", () => {
     expect(migrateWarmups(old)).toEqual({ players: old.kids });
     expect(migrateWarmups({ players: old.kids })).toEqual({ players: old.kids });
     expect(migrateWarmups(null)).toBeNull();
+  });
+});
+
+describe("smaller mistakes", () => {
+  const at = (i: number, kind: "slip" | "blunder") => ({ fen: `${after("e4")} #${i}`, playerColor: "b" as const, kind, playedSan: "a6", bestSan: null, nodeId: "n" });
+  it("are not saved twice for a position, and make room for big ones", () => {
+    recordMissed(at(0, "blunder"));
+    recordMissed({ ...at(0, "slip"), playedSan: "h6" });
+    expect(state().profiles[0].missed).toHaveLength(1);
+    recordMissed(at(1, "slip"));
+    for (let i = 2; i < MAX_MISSED + 1; i++) recordMissed(at(i, "blunder"));
+    const kinds = state().profiles[0].missed.map((m) => m.kind);
+    expect(kinds).toHaveLength(MAX_MISSED);
+    expect(kinds).not.toContain("slip");
+    expect(state().profiles[0].missed[0].fen).toContain("#0");
   });
 });
 

@@ -1,6 +1,7 @@
 // Player profiles and progress, on this device only. Names are typed in by a
 // parent; nothing here ever leaves the iPad except a backup file the parent
 // saves. Never put a real player's name in code, tests or fixtures.
+import type { LastMove } from "../engine/CoachEvaluator.ts";
 import { adaptLevel, LEVELS, type Level, type LevelConfig } from "../game/levels.ts";
 import { earnedBelt, type BeltId } from "../game/belts.ts";
 import { BOSS_NODE_IDS } from "../plugins/registry.ts";
@@ -16,7 +17,13 @@ export interface NodeProgress {
 }
 
 /** What went wrong in a position the player should see again (parent area + review queue). */
-export type MissKind = "blunder" | "missed-recapture" | "missed-gift" | "missed-mate" | "threat";
+export type MissKind = "blunder" | "missed-recapture" | "missed-gift" | "missed-mate" | "threat" | "slip";
+
+/** What had just happened in the game a position comes from, so it is graded later the way it was then. */
+export interface MissContext {
+  prevPlayedCp?: number;
+  last?: LastMove;
+}
 
 export interface MissedPosition {
   id: string;
@@ -30,6 +37,7 @@ export interface MissedPosition {
   nodeId: string;
   /** ISO time. */
   at: string;
+  context?: MissContext;
   /** When the player later solved it first try with no clue ("you used to miss this"). */
   beatenAt?: string;
 }
@@ -44,6 +52,9 @@ export interface ReviewCard {
   fen: string;
   playerColor: "w" | "b";
   nodeId: string;
+  /** From a smaller mistake (kind "slip"): a few a day at most, after the big ones. */
+  slip?: true;
+  context?: MissContext;
   fsrs: Record<string, unknown>;
 }
 
@@ -304,11 +315,21 @@ export function recordThreatSpot(correctFirstTry: boolean) {
   updateActive((p) => ({ ...p, threatStreak: correctFirstTry ? p.threatStreak + 1 : 0 }));
 }
 
+/** At most MAX_MISSED: the oldest smaller mistakes go first, then the oldest of the rest. */
+function capMissed(list: MissedPosition[]): MissedPosition[] {
+  while (list.length > MAX_MISSED) {
+    const slip = list.findIndex((m) => m.kind === "slip");
+    list.splice(Math.max(slip, 0), 1);
+  }
+  return list;
+}
+
 export function recordMissed(m: Omit<MissedPosition, "id" | "at">) {
   updateActive((p) => {
-    if (p.missed.some((x) => x.fen === m.fen && x.playedSan === m.playedSan)) return p;
+    // A smaller mistake adds nothing where the position is saved already.
+    if (p.missed.some((x) => x.fen === m.fen && (m.kind === "slip" || x.playedSan === m.playedSan))) return p;
     const entry: MissedPosition = { ...m, id: `m${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`, at: new Date().toISOString() };
-    return { ...p, missed: [...p.missed, entry].slice(-MAX_MISSED) };
+    return { ...p, missed: capMissed([...p.missed, entry]) };
   });
 }
 
