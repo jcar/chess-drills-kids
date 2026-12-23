@@ -18,9 +18,15 @@ export async function download(url: string): Promise<Blob | null> {
       /* frozen or refused: try the separate connection */
     }
   }
-  const got = await attempt(url, { credentials: "omit", cache: "no-store" });
-  frozen = true;
-  return got;
+  try {
+    const got = await attempt(url, { credentials: "omit", cache: "no-store" });
+    frozen = true;
+    return got;
+  } catch (err) {
+    // The separate one can freeze as well: the next file tries the usual one first again.
+    frozen = false;
+    throw err;
+  }
 }
 
 async function attempt(url: string, init: RequestInit): Promise<Blob | null> {

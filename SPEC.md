@@ -701,3 +701,5 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   it stops, so a restarted engine stalled too. A request without credentials uses a separate connection
   and gets through. `net/download.ts` fetches that way once a file has gone 4 s without a new byte; the
   voice clips, the bot's opening data and the engine's second try all use it.
+  A real freeze was got around this way on the live app. The separate connection can fail as well, so
+  the engine's second start keeps asking for its files until its time runs out.

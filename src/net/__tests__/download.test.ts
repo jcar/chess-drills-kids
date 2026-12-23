@@ -49,6 +49,20 @@ describe("downloading the app's own files", () => {
     expect(calls.map(separate)).toEqual([false, true, true]);
   });
 
+  it("goes back to the usual connection when the separate one freezes later", async () => {
+    let bad = false; // which connection is frozen: the usual one, then the separate one
+    serve((init) => new Response(separate(init) === bad ? body(["wh"], 0, true) : body(["whole"])));
+    const first = download("/a");
+    await vi.advanceTimersByTimeAsync(STALL_MS);
+    expect(await (await first)!.text()).toBe("whole");
+    bad = true;
+    const second = download("/b").catch((e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(STALL_MS);
+    expect(await second).toContain("stalled");
+    expect(await (await download("/b"))!.text()).toBe("whole");
+    expect(calls.map(separate)).toEqual([false, true, true, false]);
+  });
+
   it("does the same when no answer comes at all", async () => {
     serve((init) => (separate(init) ? new Response(body(["whole"])) : new Promise<Response>(() => {})));
     const got = download("/a");

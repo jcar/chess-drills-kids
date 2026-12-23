@@ -17,17 +17,23 @@ function rescueTransport(): UciTransport {
   let inner: UciTransport | null = null;
   let over = false;
   let urls: string[] = [];
-  void Promise.all([download(`${FILE}.js`), download(`${FILE}.wasm`)])
-    .then(([js, wasm]) => {
-      if (over || !js || !wasm) return;
-      urls = [URL.createObjectURL(new Blob([js], { type: "text/javascript" })), URL.createObjectURL(new Blob([wasm], { type: "application/wasm" }))];
-      // Stockfish reads the address of its .wasm from the part after the #.
-      inner = overWorker(new Worker(`${urls[0]}#${encodeURIComponent(urls[1])}`));
-      inner.onLine((line) => subs.forEach((s) => s(line)));
-      waiting.splice(0).forEach((cmd) => inner!.post(cmd));
-    })
-    // Not reachable at all: UciEngine tries again when this start runs out of time.
-    .catch(() => {});
+  /** Asks again until it has the file, for as long as this start has. */
+  const persist = async (url: string): Promise<Blob | null> => {
+    while (!over) {
+      const file = await download(url).catch(() => null);
+      if (file) return file;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    return null;
+  };
+  void Promise.all([persist(`${FILE}.js`), persist(`${FILE}.wasm`)]).then(([js, wasm]) => {
+    if (over || !js || !wasm) return;
+    urls = [URL.createObjectURL(new Blob([js], { type: "text/javascript" })), URL.createObjectURL(new Blob([wasm], { type: "application/wasm" }))];
+    // Stockfish reads the address of its .wasm from the part after the #.
+    inner = overWorker(new Worker(`${urls[0]}#${encodeURIComponent(urls[1])}`));
+    inner.onLine((line) => subs.forEach((s) => s(line)));
+    waiting.splice(0).forEach((cmd) => inner!.post(cmd));
+  });
   return {
     post: (cmd) => (inner ? inner.post(cmd) : void waiting.push(cmd)),
     onLine: (cb) => {
