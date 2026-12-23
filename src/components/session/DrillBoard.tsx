@@ -5,14 +5,15 @@
 // draws the move. A wrong move already shows the whole move, the ladder's top step.
 
 import { Chess, type Color, type Square } from "chess.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { legalDests } from "../../chess/position.ts";
 import { speak } from "../../audio/VoiceCoach.ts";
 import { sfx } from "../../audio/SoundEngine.ts";
-import { coachAnalysis, gradeMove } from "../../engine/CoachEvaluator.ts";
+import { gradeMove } from "../../engine/CoachEvaluator.ts";
+import { advise, type Advice } from "../../game/advice.ts";
 import { COACH } from "../../engine/config.ts";
 import { getEngine } from "../../engine/StockfishWorkerClient.ts";
-import { clueLine, clueMove, clueMsFromUrl, moveClue } from "../../game/clues.ts";
+import { clueLine, clueMsFromUrl, moveClue } from "../../game/clues.ts";
 import { LEVELS } from "../../game/levels.ts";
 import type { DrawableShape, OpeningNode } from "../../plugins/types.ts";
 import { REVIEW } from "../../lines/warmups.ts";
@@ -66,10 +67,19 @@ export function DrillBoard({ fen: startFen, playerColor, node, locked, ghost, on
     };
   }, []);
   useEffect(() => onBusy?.(phase === "grading" || phase === "explain"), [phase, onBusy]);
-  // Start the coach's search now: grading and clues both reuse it.
-  useEffect(() => {
-    void coachAnalysis(getEngine(), startFen, COACH);
-  }, [startFen]);
+  // The coach's advice here: the clue, the grade and the shown answer all go by it.
+  const asked = useRef<{ fen: string; p: Promise<Advice> } | null>(null);
+  const advice = useCallback(() => {
+    if (asked.current?.fen !== startFen) {
+      const entry = { fen: startFen, p: advise(getEngine(), startFen, node, { stage: "recall" }, COACH) };
+      asked.current = entry;
+      // An interrupted search is asked again next time.
+      void entry.p.then((a) => a.aborted && asked.current === entry && (asked.current = null));
+    }
+    return asked.current!.p;
+  }, [startFen, node]);
+  // Ask now, so it is usually ready by the time the player moves.
+  useEffect(() => void advice(), [advice]);
 
   const turn = fen.split(" ")[1] === "b" ? "b" : "w";
   const canMove = !locked && (phase === "play" || phase === "show") && turn === playerColor;
@@ -80,7 +90,7 @@ export function DrillBoard({ fen: startFen, playerColor, node, locked, ghost, on
     stepMs: clueMs ?? level.clueStepMs,
     auto: level.autoClue !== "never",
     find: async () => {
-      const uci = clueMove(startFen, await coachAnalysis(getEngine(), startFen, COACH), node?.isThemeMove);
+      const uci = (await advice()).move;
       return uci ? moveClue(uci) : null;
     },
     line: clueLine,
@@ -121,7 +131,9 @@ export function DrillBoard({ fen: startFen, playerColor, node, locked, ghost, on
     if (phase !== "play") return;
     const clued = clue.step > 0;
     setPhase("grading");
-    const grade = await gradeMove(getEngine(), startFen, mv.lan, { stage: "recall", node }, COACH);
+    const adv = await advice();
+    if (!alive.current) return;
+    const grade = await gradeMove(getEngine(), startFen, mv.lan, { stage: "recall", node, advice: adv.aborted ? undefined : adv }, COACH);
     if (!alive.current) return;
     // An engine hiccup shouldn't count against the player.
     const good = grade.aborted || grade.verdict === "great" || grade.verdict === "gift";
@@ -150,7 +162,8 @@ export function DrillBoard({ fen: startFen, playerColor, node, locked, ghost, on
     if (!alive.current) return;
     setFen(startFen);
     setLastMove(undefined);
-    const b = grade.bestUci ? ([grade.bestUci.slice(0, 2), grade.bestUci.slice(2, 4)] as [Square, Square]) : null;
+    const answer = adv.move ?? grade.bestUci;
+    const b = answer ? ([answer.slice(0, 2), answer.slice(2, 4)] as [Square, Square]) : null;
     if (!b) {
       setShapes([]);
       await finish(false, { firstTry: false, clued }, 300);

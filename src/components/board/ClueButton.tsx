@@ -5,6 +5,7 @@ import { Lightbulb } from "lucide-react";
 import { useContext } from "react";
 import { createPortal } from "react-dom";
 import type { ClueStep } from "../../game/clues.ts";
+import { IconButton } from "../IconButton.tsx";
 import { ClueSlot } from "./clueSlot.ts";
 
 export interface ClueButtonProps {
@@ -13,21 +14,24 @@ export interface ClueButtonProps {
   ready: boolean;
   pulse?: boolean;
   onTap: () => void;
+  className?: string;
 }
 
-export function ClueButton({ step, ready, pulse, onTap }: ClueButtonProps) {
+export function ClueButton({ step, ready, pulse, onTap, className = "" }: ClueButtonProps) {
   const on = ready && step < 2;
   return (
-    <button
-      className={`btn grid h-[60px] w-[60px] shrink-0 place-items-center ${on ? "bg-amber-500 text-slate-900" : "bg-slate-700 text-slate-400"} ${on && pulse ? "animate-pulse ring-4 ring-amber-300" : ""}`}
+    <IconButton
+      icon={Lightbulb}
+      label="Clue"
+      name="clue"
       onClick={onTap}
       disabled={!on}
-      aria-label="clue"
-      data-testid="clue-button"
-      data-pulse={on && pulse ? "1" : "0"}
-    >
-      <Lightbulb size={30} className={step > 0 ? "fill-amber-200" : ""} />
-    </button>
+      look={on ? "bg-amber-500 text-slate-900" : "bg-slate-700 text-slate-400"}
+      className={`${on && pulse ? "animate-pulse ring-4 ring-amber-300" : ""} ${className}`}
+      iconClass={step > 0 ? "fill-amber-200" : ""}
+      testId="clue-button"
+      attrs={{ "data-pulse": on && pulse ? "1" : "0" }}
+    />
   );
 }
 

@@ -95,6 +95,10 @@ export interface ClassifyInput {
    * it counts as sound unless it is a blunder-sized loss or leaves the player below the floor.
    */
   calm?: boolean;
+  /** The app itself pointed at this move here (its arrow, a clue, the lesson's own line): never corrected. */
+  advised?: boolean;
+  /** cp the move is below the app's own advice here, when that is known. The coach never asks for more than its advice. */
+  adviceLoss?: number;
   stage: Stage;
 }
 
@@ -105,6 +109,7 @@ export function classify(f: ClassifyInput): { verdict: Verdict; undo: boolean } 
   const loss = calm ? Math.min(f.cpLoss, THRESHOLDS.sound) : f.cpLoss;
   if (f.playedMates) return { verdict: "great", undo: false };
   if (f.isCapture && f.opponentDropCp >= THRESHOLDS.giftDrop && loss <= THRESHOLDS.gift) return { verdict: "gift", undo: false };
+  if (f.advised) return { verdict: "great", undo: false };
   const allowsMate = isMateScore(f.playedCp) && f.playedCp < 0 && !(isMateScore(f.bestCp) && f.bestCp < 0);
   if (allowsMate) return { verdict: "blunder", undo: practice };
   if (f.mateInOne) return { verdict: "missed-mate", undo: practice };
@@ -115,12 +120,11 @@ export function classify(f: ClassifyInput): { verdict: Verdict; undo: boolean } 
   if (!stillWinning && (materialBlunder || loss >= THRESHOLDS.blunderAny)) return { verdict: "blunder", undo: practice };
   if (f.habit?.severity === "undo" && practice) return { verdict: "habit", undo: true };
   if (f.principle && !f.isTheme) return { verdict: "principle", undo: practice };
-  if (loss <= THRESHOLDS.sound) {
-    if (practice && (f.habit?.severity === "nudge" || !f.isTheme)) return { verdict: "off-plan", undo: true };
-    return { verdict: "great", undo: false };
-  }
   if (practice && (!f.isTheme || f.habit?.severity === "nudge")) return { verdict: "off-plan", undo: true };
-  if (loss >= THRESHOLDS.slip) return { verdict: "slip", undo: false };
+  // A plan move in practice is measured against the coach's own advice when that scores below the engine's best.
+  const short = practice && f.adviceLoss !== undefined ? Math.min(loss, f.adviceLoss) : loss;
+  if (short <= THRESHOLDS.sound) return { verdict: "great", undo: false };
+  if (short >= THRESHOLDS.slip) return { verdict: "slip", undo: false };
   return { verdict: "okay", undo: false };
 }
 
@@ -146,6 +150,21 @@ export function coachAnalysis(engine: EngineLike, fen: string, opts: CoachSearch
     cache.set(key, p);
     void p.then((a) => a.aborted && cache.get(key) === p && cache.delete(key));
     while (cache.size > 8) cache.delete(cache.keys().next().value!);
+  }
+  return p;
+}
+
+const singles = new Map<string, Promise<Analysis>>();
+
+/** The search of one move alone (a move outside the top lines), kept so advice and grading share it. */
+function moveAnalysis(engine: EngineLike, fen: string, uci: string, depth: number, movetime: number, signal?: AbortSignal): Promise<Analysis> {
+  const key = `${fen}|${uci}|${depth}|${movetime}`;
+  let p = singles.get(key);
+  if (!p) {
+    p = engine.analyze(fen, { depth, movetime, multiPV: 1, searchMoves: [uci], signal });
+    singles.set(key, p);
+    void p.then((a) => a.aborted && singles.get(key) === p && singles.delete(key));
+    while (singles.size > 8) singles.delete(singles.keys().next().value!);
   }
   return p;
 }
@@ -223,6 +242,11 @@ export interface GradeContext {
   prevPlayedCp?: number;
   /** The opponent's last move, for recaptures. */
   lastOpponentMove?: LastMove;
+  /**
+   * What the app points at in this position (game/advice.ts). A move from `moves` is graded
+   * as a good move, and in practice stages a plan move only has to match `cp`.
+   */
+  advice?: { move: string | null; moves: readonly string[]; cp: number | null; shapes: DrawableShape[] };
 }
 
 export interface Grade {
@@ -287,7 +311,7 @@ export async function gradeMove(engine: EngineLike, fenBefore: string, uci: stri
   let played: PvLine | undefined = a.lines.find((l) => l.uci === move.lan);
   let aborted = a.aborted;
   if (!played && !aborted) {
-    const b = await engine.analyze(fenBefore, { depth, movetime, multiPV: 1, searchMoves: [move.lan], signal: opts.signal });
+    const b = await moveAnalysis(engine, fenBefore, move.lan, depth, movetime, opts.signal);
     played = b.lines[0];
     aborted = b.aborted;
   }
@@ -302,6 +326,8 @@ export async function gradeMove(engine: EngineLike, fenBefore: string, uci: stri
   const recaptured = !!move.captured && move.to === ctx.lastOpponentMove?.to;
   const giftAvailable = giftIn(fenBefore, best, opponentDropCp);
   const principle = principleNudge(before, move);
+  const advice = ctx.advice;
+  const advised = !!advice?.moves.includes(move.lan);
 
   const { verdict, undo } = classify({
     cpLoss,
@@ -318,6 +344,8 @@ export async function gradeMove(engine: EngineLike, fenBefore: string, uci: stri
     principle,
     isTheme,
     calm: isTheme && !!node?.isCalmChoice?.(new Chess(fenBefore), move.san),
+    advised,
+    adviceLoss: advice && advice.cp !== null ? Math.max(0, clamp(advice.cp) - clamp(played.cp)) : undefined,
     stage: ctx.stage,
   });
 
@@ -370,7 +398,10 @@ export async function gradeMove(engine: EngineLike, fenBefore: string, uci: stri
         afterShapes = shapes.filter((sh) => sh.brush !== "crimson");
       } else {
         line = cpLoss <= THRESHOLDS.sound ? CORE.offPlan : CORE.offPlanWeak;
-        afterShapes = node?.guidedHintShapes?.(new Chess(fenBefore)) ?? [];
+        // "Try this one": always the move the app stands behind here.
+        if (!advice) afterShapes = node?.guidedHintShapes?.(new Chess(fenBefore)) ?? [];
+        else if (advice.shapes.length) afterShapes = advice.shapes;
+        else if (advice.move) afterShapes = [{ orig: advice.move.slice(0, 2) as Square, dest: advice.move.slice(2, 4) as Square, brush: "sapphire" }];
       }
       break;
     case "slip":

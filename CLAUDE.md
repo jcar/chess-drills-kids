@@ -22,6 +22,9 @@ parent gate). Copy and adapt; never import across repos.
 - `src/engine/`: `StockfishWorkerClient` (serialized queue), `CoachEvaluator` (grades the
   player's moves), `BotAdapter` (explorer frequencies then shallow MultiPV softmax; never `UCI_Elo`),
   `ThreatTranslator` (finite, pre-recorded line set).
+- `src/game/advice.ts`: the one answer to "what should the player do here?". The Guided arrow, the
+  clues, "try this one", the "Why?" button, the review drills and the grader all read it. Never
+  point at a move, or grade one, from anywhere else.
 - `src/game/levels.ts`: one settings object per level. A feature for readers hangs off a level
   flag (`captions`, `notation`, `autoClue`), never off a separate "adult mode".
 - `src/audio/`: `SoundEngine` (Web Audio), `VoiceCoach` (plays recorded clips, and nothing else).
@@ -51,6 +54,10 @@ parent gate). Copy and adapt; never import across repos.
   Text that is only shown at Advanced (book names, the move list) is not spoken and needs no clip.
 - **The device's built-in voice is never used.** No `speechSynthesis` anywhere in `src/` (a test
   scans for it). A clip that will not play is retried once, then the line passes in silence.
+- **The coach never contradicts its own advice.** A move the app points at is graded as a good
+  move. `npm run audit:advice` plays every lesson and fails on a contradiction.
+- Every icon button on a board screen shows its name (`IconButton`); a new icon also goes in the
+  key (`src/components/key/`).
 - Positions are move lists (`after("d4 d5 Bf4")`), never hand-typed FENs.
 - Lesson lines must pass the engine check in `npm run validate` (within 45 cp of the best move).
   The one declared exception is a node's `isCalmChoice`: see `docs/ADDING_AN_OPENING_PLUGIN.md`.
@@ -64,6 +71,8 @@ parent gate). Copy and adapt; never import across repos.
 - `npm test`: unit + plugin contract tests, using the real Stockfish under Node (`scripts/lib/nodeEngine.ts`).
 - `npm run validate`: plugin structure, engine check of every lesson line and nudge habit (depth 14),
   and a recorded clip for every line (`-- --no-voice` skips that last check before recording).
+- `npm run audit:advice`: plays Build and Remember of every lesson against the bot and grades every
+  move the app points at (`-- --level=club --seeds=8 --weak` for more). Under a minute.
 - `npm run test:e2e`: Playwright plays London 1.1 to the stars on iPad portrait + landscape
   (Chromium emulation; WebKit needs `sudo npx playwright install-deps`). `?seed=N` makes the bot repeatable.
 - `npm run assets -- --dry | --check | --only=line/` then `npm run assets:build`: Gemini voice/art,
@@ -71,4 +80,4 @@ parent gate). Copy and adapt; never import across repos.
 
 ## Checks before claiming done
 
-`npm run typecheck && npm run lint && npm test && npm run validate && npm run build && npm run test:e2e`
+`npm run typecheck && npm run lint && npm test && npm run validate && npm run audit:advice && npm run build && npm run test:e2e`

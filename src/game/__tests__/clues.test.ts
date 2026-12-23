@@ -6,7 +6,8 @@ import { after, sanToUci, uciToSan } from "../../chess/position.ts";
 import { PROGRESS } from "../../lines/progress.ts";
 import london from "../../plugins/openings/london-system/index.ts";
 import { createNodeEngine } from "../../../scripts/lib/nodeEngine.ts";
-import { clueLine, clueMove, clueShapes, moveClue, threatClue, wrongStep } from "../clues.ts";
+import { clueLine, clueShapes, moveClue, threatClue, wrongStep } from "../clues.ts";
+import { pickMove } from "../advice.ts";
 
 const node = london.nodes[0];
 const isTheme = node.isThemeMove!;
@@ -47,13 +48,13 @@ describe("clue ladder (pure)", () => {
   });
   it("prefers a sound plan move over a slightly better off-plan one", () => {
     const fen = after("d4 d5");
-    expect(clueMove(fen, fake(fen, [["c4", 40], ["Bf4", 20], ["Nc3", 10]]), isTheme)).toBe("c1f4");
+    expect(pickMove(fen, fake(fen, [["c4", 40], ["Bf4", 20], ["Nc3", 10]]), node)).toBe("c1f4");
   });
   it("falls back to the engine's best when no plan move is sound", () => {
     const fen = after("d4 d5");
-    expect(clueMove(fen, fake(fen, [["c4", 120], ["Bf4", 20]]), isTheme)).toBe("c2c4");
-    expect(clueMove(fen, fake(fen, [["c4", 40], ["Bf4", 20]]))).toBe("c2c4");
-    expect(clueMove(fen, { lines: [], bestMove: null, depth: 0, aborted: true }, isTheme)).toBeNull();
+    expect(pickMove(fen, fake(fen, [["c4", 120], ["Bf4", 20]]), node)).toBe("c2c4");
+    expect(pickMove(fen, fake(fen, [["c4", 40], ["Bf4", 20]]))).toBe("c2c4");
+    expect(pickMove(fen, { lines: [], bestMove: null, depth: 0, aborted: true }, node)).toBeNull();
   });
 });
 
@@ -63,7 +64,7 @@ describe("clue targets with real Stockfish", () => {
   const opts = { depth: 10, movetime: 20_000 };
   const target = async (moves: string, withPlan: boolean) => {
     const fen = after(moves);
-    const uci = clueMove(fen, await coachAnalysis(engine, fen, opts), withPlan ? isTheme : undefined);
+    const uci = pickMove(fen, await coachAnalysis(engine, fen, opts), withPlan ? node : undefined);
     return { fen, uci: uci!, san: uciToSan(fen, uci!)! };
   };
 

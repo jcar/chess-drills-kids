@@ -64,7 +64,9 @@ src/plugins/openings/<id>/
    - `praise`: a `VoiceLine` that names the idea, or `null` for routine moves.
    - `evaluateStructure`: the node's own goal plus the three goals (center, pieces out,
      castled). It runs after every boss move, so keep it cheap and pure.
-   - `guidedHintShapes`: arrows for the Guided stage. Pure; never mutate the board.
+   - `guidedHintShapes`: arrows for the Guided stage. Pure; never mutate the board. Off your
+     checked lines the app draws the arrow only if its engine agrees the move holds up
+     (`src/game/advice.ts`), and shows a sound move instead if not. Run `npm run audit:advice`.
    - `reviewDrills`: positions with the player to move, where a sound plan move is the
      answer. Add each drill plus its answer to `engineCheckedLines` so `validate`
      checks it.

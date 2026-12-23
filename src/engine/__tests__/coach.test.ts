@@ -57,6 +57,21 @@ describe("classify (decision table)", () => {
     expect(classify({ ...calm, cpLoss: 320, bestCp: 280 }).verdict).toBe("blunder");
     expect(classify({ ...calm, isTheme: false })).toEqual({ verdict: "off-plan", undo: true });
   });
+  it("a move the app itself pointed at is never corrected", () => {
+    for (const stage of ["guided", "recall", "boss", "free"] as const) {
+      for (const bad of [{ cpLoss: 140 }, { isTheme: false }, { habit: nudge }, { principle: CORE.earlyQueen, isTheme: false }, { missedRecapture: true, cpLoss: 90 }]) {
+        expect(classify({ ...base, ...bad, stage, advised: true }), JSON.stringify({ stage, bad })).toEqual({ verdict: "great", undo: false });
+      }
+    }
+  });
+  it("a plan move in practice is measured against the coach's own advice, never above it", () => {
+    expect(classify({ ...base, cpLoss: 110, adviceLoss: 20 })).toEqual({ verdict: "great", undo: false });
+    expect(classify({ ...base, cpLoss: 110, adviceLoss: 100 }).verdict).toBe("slip");
+    // Not in a boss game, not off the plan, and a blunder stays a blunder.
+    expect(classify({ ...base, cpLoss: 110, adviceLoss: 20, stage: "boss" }).verdict).toBe("slip");
+    expect(classify({ ...base, cpLoss: 110, adviceLoss: 20, isTheme: false }).verdict).toBe("off-plan");
+    expect(classify({ ...base, cpLoss: 320, adviceLoss: 20 }).verdict).toBe("blunder");
+  });
   it("a so-so move is 'okay' with no undo", () => {
     expect(classify({ ...base, cpLoss: 70 })).toEqual({ verdict: "okay", undo: false });
   });

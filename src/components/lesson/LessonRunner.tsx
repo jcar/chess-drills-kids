@@ -2,9 +2,9 @@
 // reading: icons, the coach's voice, and arrows on the board.
 
 import confetti from "canvas-confetti";
-import { ArrowRight, Brain, Eye, Flame, Gift, Grid3x3, Hand, Hammer, Crown, Medal, Play, RotateCcw, Swords, Undo2, Volume1, Volume2, VolumeX, X, Star, TrendingUp } from "lucide-react";
+import { ArrowRight, Brain, CircleHelp, Eye, Flame, Gift, Grid3x3, Hand, Hammer, Crown, Medal, Play, RotateCcw, Sparkles, Swords, Undo2, Volume1, Volume2, VolumeX, X, Star, TrendingUp } from "lucide-react";
 import type { Square } from "chess.js";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { OpeningNode, OpeningPlugin } from "../../plugins/types.ts";
 import { LessonController, multiplier, type Phase } from "../../game/LessonController.ts";
 import { getEngine } from "../../engine/StockfishWorkerClient.ts";
@@ -17,11 +17,16 @@ import { BOSS_NODE_IDS } from "../../plugins/registry.ts";
 import { ChessgroundBoard } from "../board/ChessgroundBoard.tsx";
 import { ArtImage } from "../ArtImage.tsx";
 import { AdvantageMeter } from "./AdvantageMeter.tsx";
+import { LEVELS } from "../../game/levels.ts";
 import { rngFromUrl } from "../../game/rng.ts";
 import { clueMsFromUrl } from "../../game/clues.ts";
 import { ClueButton } from "../board/ClueButton.tsx";
 import { MoveList } from "../board/MoveList.tsx";
 import { CoachCaption } from "../CoachCaption.tsx";
+import { IconButton } from "../IconButton.tsx";
+import { KeySheet } from "../key/KeySheet.tsx";
+import { lessonKey } from "../key/lessonKey.tsx";
+import { noteText } from "./moveNote.ts";
 
 const STAGES: { phase: Phase[]; icon: typeof Eye; label: string }[] = [
   { phase: ["blueprint"], icon: Eye, label: "Watch" },
@@ -72,6 +77,9 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
   // Captions, notation and book names: on for players who read (Advanced), off otherwise.
   const level = useLevelConfig();
 
+  const [keyOpen, setKeyOpen] = useState(false);
+  const closeKey = useCallback(() => setKeyOpen(false), []);
+
   // Touch-move: the piece the player touched first (reset whenever the position changes).
   const [touched, setTouched] = useState<{ fen: string; sq: Square } | null>(null);
   const touchedSq = touched?.fen === s.fen ? touched.sq : null;
@@ -99,7 +107,12 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
   const pose = s.threat || s.hunt || s.clue > 0 || s.phase === "real-board" ? "point" : s.offer ? "oops" : s.phase === "boss-result" || s.phase === "game-over" ? (s.stars && s.stars.total >= 2) || s.outcome === "won" ? "cheer" : "happy" : s.mood;
   const HuntIcon = s.hunt?.kind === "mate" ? Crown : s.hunt?.kind === "recapture" ? RotateCcw : Gift;
   const player = ctl.playerColor;
-  const shapes = useMemo(() => (s.clueShapes.length ? [...s.shapes, ...s.clueShapes] : s.shapes), [s.shapes, s.clueShapes]);
+  const shapes = useMemo(() => {
+    // The same arrow can come from the hint, the coach's correction and a clue: draw it once, the latest on top.
+    const all = [...s.hintShapes, ...s.shapes, ...s.clueShapes];
+    const at = new Map(all.map((sh, i) => [`${sh.orig}${sh.dest ?? ""}`, i]));
+    return all.filter((sh, i) => at.get(`${sh.orig}${sh.dest ?? ""}`) === i);
+  }, [s.hintShapes, s.shapes, s.clueShapes]);
   const solo = s.cluesUsed === 0 && !!s.stars && s.stars.total >= 2;
   const accent = { emerald: "bg-emerald-500", amber: "bg-amber-500", sapphire: "bg-blue-500", crimson: "bg-rose-600" }[plugin.accentTheme];
 
@@ -115,7 +128,12 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
       data-answers={s.hunt?.answers.join(" ") ?? ""}
       data-offer={s.offer ? "1" : "0"}
       data-touch={s.touchMove ? "1" : "0"}
+      data-hint={s.hintShapes.filter((sh) => sh.dest).map((sh) => `${sh.orig}${sh.dest}`).join(" ")}
+      data-advice={s.adviceMove ?? ""}
+      data-verdict={s.note?.verdict ?? ""}
+      data-graded={s.graded}
     >
+      {keyOpen && <KeySheet title="What everything means" groups={lessonKey({ takeBacks: LEVELS[s.level].takeBacks, touchMove: LEVELS[s.level].touchMove, reads: level.notation })} onClose={closeKey} />}
       {/* Board */}
       <div className="board-stage flex-1" data-clue={s.clue}>
         <div className="board-box">
@@ -136,47 +154,69 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
 
       {/* Side panel */}
       <div className="flex shrink-0 flex-col gap-3 landscape:w-72">
-        <div className="flex items-center gap-2">
-          <button className="btn grid h-[60px] w-[60px] place-items-center bg-slate-700" onClick={onExit} aria-label="back to map">
-            <X size={30} />
-          </button>
-          {/* Landscape shows a bigger coach below; keep the row narrow enough for the clue button. */}
-          <div className="hidden flex-1 landscape:block" />
-          <button className="flex flex-1 justify-center landscape:hidden" onClick={replayLast} aria-label="coach, say it again" data-mood={pose}>
+        {/* Landscape: the lesson's controls on one row, the player's help on the next. Portrait: all on one row, around the coach. */}
+        <div className="flex items-center gap-2 landscape:grid landscape:grid-cols-4">
+          <IconButton icon={X} label="Exit" name="exit, back to map" onClick={onExit} />
+          <button className="flex min-w-0 flex-1 justify-center landscape:hidden" onClick={replayLast} aria-label="coach, say it again" data-mood={pose}>
             <ArtImage name={`coach.${pose}`} size={84} className={`-my-3 drop-shadow-xl transition-transform duration-200 ${speaking ? "scale-110" : ""}`} fallback={<span />} />
           </button>
-          {playing && <ClueButton step={s.clue} ready={s.clueReady} pulse={s.cluePulse} onTap={() => ctl.askClue()} />}
-          <button className={`btn grid h-[60px] w-[60px] place-items-center ${speaking ? "bg-sky-500" : "bg-sky-700"}`} onClick={replayLast} aria-label="say it again">
-            <Volume2 size={30} />
-          </button>
-          <button className="btn grid h-[60px] w-[60px] place-items-center bg-slate-700" onClick={() => settingsStore.update((x) => ({ ...x, voiceMuted: !x.voiceMuted }))} aria-label={settings.voiceMuted ? "turn voice on" : "turn voice off"}>
-            {settings.voiceMuted ? <VolumeX size={28} className="text-rose-400" /> : <Volume1 size={28} />}
-          </button>
+          <IconButton icon={Volume2} label="Again" name="say it again" onClick={replayLast} look={speaking ? "bg-sky-500" : "bg-sky-700"} />
+          <IconButton
+            icon={settings.voiceMuted ? VolumeX : Volume1}
+            label="Sound"
+            name={settings.voiceMuted ? "turn voice on" : "turn voice off"}
+            onClick={() => settingsStore.update((x) => ({ ...x, voiceMuted: !x.voiceMuted }))}
+            iconClass={settings.voiceMuted ? "text-rose-400" : ""}
+          />
+          <IconButton icon={CircleHelp} label="Key" name="what everything means" onClick={() => setKeyOpen(true)} testId="open-key" />
+          {playing && (
+            <div className="contents landscape:col-span-4 landscape:grid landscape:grid-cols-3 landscape:gap-2">
+              <IconButton
+                icon={Undo2}
+                label={s.phase === "boss" ? `Back (${s.takeBacksLeft})` : "Back"}
+                name={s.phase === "boss" ? `undo my last move, ${s.takeBacksLeft} left` : "undo my last move"}
+                onClick={() => ctl.goBack()}
+                disabled={!s.canGoBack}
+                look={s.canGoBack ? "bg-violet-600" : "bg-slate-700 text-slate-400"}
+                testId="go-back"
+              />
+              <IconButton icon={Sparkles} label="Why?" name="why this move" onClick={() => ctl.askWhy()} disabled={!s.why} look={s.why ? "bg-emerald-600" : "bg-slate-700 text-slate-400"} testId="ask-why" />
+              <ClueButton step={s.clue} ready={s.clueReady} pulse={s.cluePulse} onTap={() => ctl.askClue()} />
+            </div>
+          )}
         </div>
 
-        <div className="flex justify-center gap-3" aria-label="lesson stages">
-          {STAGES.map((st, i) => {
-            const Icon = st.icon;
-            return (
-              <div key={st.label} title={st.label} className={`grid h-12 w-12 place-items-center rounded-full ${i < stageIndex ? accent : i === stageIndex ? `${accent} ring-4 ring-white/70` : "bg-slate-700/70"}`}>
-                <Icon size={24} />
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center justify-between rounded-2xl bg-panel/80 px-4 py-2">
-          <div className="min-w-0">
-            <div className="text-lg font-extrabold">{node.title}</div>
-            {level.notation && node.bookName && (
-              <div className="text-sm leading-tight font-semibold text-slate-400" data-testid="book-name">
-                {node.bookName}
-              </div>
-            )}
+        <div className="flex flex-col gap-3 sm:portrait:flex-row sm:portrait:items-center">
+          <div className="flex shrink-0 justify-center gap-2" aria-label="lesson stages">
+            {STAGES.map((st, i) => {
+              const Icon = st.icon;
+              return (
+                <div key={st.label} className="flex w-16 flex-col items-center gap-1" aria-current={i === stageIndex ? "step" : undefined}>
+                  <div className={`grid h-11 w-11 place-items-center rounded-full ${i < stageIndex ? accent : i === stageIndex ? `${accent} ring-4 ring-white/70` : "bg-slate-700/70"}`}>
+                    <Icon size={22} />
+                  </div>
+                  <span className={`text-[12px] leading-none font-extrabold ${i === stageIndex ? "text-white" : "text-slate-400"}`}>{st.label}</span>
+                </div>
+              );
+            })}
           </div>
-          <div className="flex shrink-0 items-center gap-1 text-amber-400" aria-label="combo">
-            <Flame size={24} />
-            <span className="text-2xl font-black">{multiplier(s.streak)}×</span>
+
+          <div className="flex min-w-0 flex-1 items-center justify-between rounded-2xl bg-panel/80 px-4 py-2">
+            <div className="min-w-0">
+              <div className="text-lg leading-tight font-extrabold">{node.title}</div>
+              {level.notation && node.bookName && (
+                <div className="text-sm leading-tight font-semibold text-slate-400" data-testid="book-name">
+                  {node.bookName}
+                </div>
+              )}
+            </div>
+            <div className="flex shrink-0 flex-col items-center text-amber-400" aria-label="combo">
+              <span className="flex items-center gap-1">
+                <Flame size={22} />
+                <span className="text-xl leading-none font-black">{multiplier(s.streak)}×</span>
+              </span>
+              <span className="mt-0.5 text-[12px] leading-none font-extrabold text-slate-400">Combo</span>
+            </div>
           </div>
         </div>
 
@@ -195,9 +235,30 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
           </button>
         )}
 
-        {level.notation && s.phase !== "boss-result" && s.phase !== "game-over" && <MoveList startFen={s.movesFrom} moves={s.moves} />}
+        {level.notation && s.phase !== "boss-result" && s.phase !== "game-over" && (
+          <div className="flex flex-col gap-2 sm:portrait:flex-row">
+            <div className="min-w-0 flex-1">
+              <MoveList startFen={s.movesFrom} moves={s.moves} />
+            </div>
+            {playing && (
+              // A fixed height, so the panel doesn't jump as notes come and go.
+              <p className="min-h-10 min-w-0 px-1 text-[15px] leading-5 font-semibold text-slate-300 sm:portrait:flex-1 sm:portrait:self-center" data-testid="move-note">
+                {s.note ? noteText(s.note) : ""}
+              </p>
+            )}
+          </div>
+        )}
 
-        {(s.phase === "boss" || s.phase === "free" || s.phase === "boss-result") && <AdvantageMeter cp={s.meterCp} playerColor={player} />}
+        {(s.phase === "boss" || s.phase === "free" || s.phase === "boss-result") && (
+          <div>
+            <div className="mb-1 flex justify-between px-1 text-[12px] leading-none font-extrabold text-slate-400" aria-hidden>
+              <span>You</span>
+              <span>Who's ahead</span>
+              <span>Them</span>
+            </div>
+            <AdvantageMeter cp={s.meterCp} playerColor={player} />
+          </div>
+        )}
 
         {s.phase === "boss" && (
           <div className="flex flex-col items-center gap-2">
@@ -206,11 +267,15 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
                 <div key={i} className={`h-3.5 w-3.5 rounded-full ${i < s.playerMoves ? "bg-amber-400" : "bg-slate-700"}`} />
               ))}
             </div>
-            <div className="flex items-center gap-1 text-amber-300" aria-label={`${s.takeBacksLeft} take-backs left`}>
-              {Array.from({ length: s.takeBacksLeft }, (_, i) => (
-                <Undo2 key={i} size={22} />
-              ))}
-              {s.touchMove && <Hand size={22} className="ml-2 text-sky-300" aria-label="touch-move" />}
+            <div className="flex items-center gap-3 text-[13px] leading-none font-extrabold text-slate-300">
+              <span>
+                Move {Math.min(s.playerMoves + 1, s.bossMoves)} of {s.bossMoves}
+              </span>
+              {s.touchMove && (
+                <span className="flex items-center gap-1 text-sky-300">
+                  <Hand size={18} /> Touch-move
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -258,8 +323,11 @@ function Lesson({ plugin, node, explorer, onExit }: { plugin: OpeningPlugin; nod
             <>
               <div className="flex items-center justify-center gap-2">
                 <div className="flex justify-center gap-2" aria-label={`${s.stars.total} stars`}>
-                  {[s.stars.safe, s.stars.plan, s.stars.ready].map((on, i) => (
-                    <Star key={i} size={56} className={on ? "fill-amber-400 text-amber-400" : "text-slate-600"} />
+                  {([["Safe", s.stars.safe], ["Plan", s.stars.plan], ["Ready", s.stars.ready]] as const).map(([name, on]) => (
+                    <div key={name} className="flex flex-col items-center gap-1">
+                      <Star size={56} className={on ? "fill-amber-400 text-amber-400" : "text-slate-600"} />
+                      <span className={`text-sm leading-none font-extrabold ${on ? "text-amber-300" : "text-slate-400"}`}>{name}</span>
+                    </div>
                   ))}
                 </div>
                 {solo && (

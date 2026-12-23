@@ -10,6 +10,7 @@ import { sfx } from "../../audio/SoundEngine.ts";
 import type { Clock } from "./useClock.ts";
 import { ClueSlot } from "../board/clueSlot.ts";
 import { CoachCaption } from "../CoachCaption.tsx";
+import { IconButton } from "../IconButton.tsx";
 
 const ACCENTS = {
   emerald: { bg: "bg-emerald-500", text: "text-emerald-300", bar: "bg-emerald-400" },
@@ -66,15 +67,11 @@ export function WarmupShell(props: WarmupShellProps) {
 
       <div className="flex shrink-0 flex-col gap-3 landscape:w-72">
         <div className="flex items-center gap-2">
-          <button className="btn grid h-[60px] w-[60px] place-items-center bg-slate-700" onClick={props.onExit} aria-label="back home">
-            <X size={30} />
-          </button>
+          <IconButton icon={X} label="Exit" name="exit, back home" onClick={props.onExit} />
           <div className="flex-1" />
           {/* A board's clue button (see ShellClueButton) lands here. */}
           <div ref={setClueSlot} className="contents" />
-          <button className={`btn grid h-[60px] w-[60px] place-items-center ${speaking ? "bg-sky-500" : "bg-sky-700"}`} onClick={replayLast} aria-label="say it again">
-            <Volume2 size={30} />
-          </button>
+          <IconButton icon={Volume2} label="Again" name="say it again" onClick={replayLast} look={speaking ? "bg-sky-500" : "bg-sky-700"} />
         </div>
 
         <div className="flex items-center gap-3 rounded-2xl bg-panel/80 px-4 py-3">

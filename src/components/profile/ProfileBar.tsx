@@ -36,12 +36,13 @@ export function ProfileBar() {
         </div>
       )}
       <button
-        className="grid h-[60px] w-[60px] shrink-0 place-items-center rounded-2xl text-slate-500 active:bg-white/10"
+        className="flex h-[60px] w-[60px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-slate-400 active:bg-white/10"
         onClick={() => goParentRoute("parent")}
         aria-label="Settings"
         data-testid="open-parent"
       >
-        <Lock size={26} />
+        <Lock size={24} />
+        <span className="text-[12px] leading-none font-extrabold">Settings</span>
       </button>
     </nav>
   );

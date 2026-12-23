@@ -585,3 +585,31 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
   - **Devices that already have the app** run the old "take over at once" worker and the old
     screens, which cannot show the card: they pick this version up the first time the app is
     fully closed and opened again. From then on updates go as above.
+- 2026-12-23 (round 9; from the user playing the Caro-Kann: "it's telling you places to go, I go
+  there, and then it goes, there was a better move"; also "I don't know what all these different
+  icons mean", and wanting more information and a way to take a move back):
+  - **The coach never contradicts its own advice.** The arrow, the clue, "try this one" after an
+    undo and the grade each used to decide for themselves. In simulated lessons about one
+    suggestion in eight was then corrected, called weaker, or met with silence. They now all
+    read one answer, `src/game/advice.ts`. The lesson's hint is the advice when it is on the
+    lesson's engine-checked lines, or when the app's engine finds it no mistake and less than a
+    slip. Otherwise (the opponent left the book and the usual move no longer works) the arrow
+    shows the best sound plan move, else the best sound move. A move the app points at is always
+    graded as a good move, in every stage; a plan move in Build or Remember is measured against
+    the advice, not against an engine move the lesson never showed. Review drills use the same
+    advice. `npm run audit:advice` plays Build and Remember of every lesson against the bot and
+    fails if any advised move is corrected; it is part of the checks before a release.
+  - **Arrow timing.** On the lesson's own lines the arrow is drawn at once. Elsewhere it waits
+    for the engine (about a second), so an arrow is never drawn and then changed.
+  - **Back.** One tap takes back the player's last move and the reply. Free in Build, Remember
+    and free play; in a boss game it uses one of the game's take-backs (Starter 3, Club and
+    Advanced 1), the same ones the "take it back?" offer uses.
+  - **Why?** Plays the lesson's own recorded reason for the move on show. It lights up only when
+    a move is already shown (an arrow or a full clue) and a lesson has a line that fits this
+    position, so it never gives a move away.
+  - **Words on icons.** Every button and stage on the board screens has its name under the
+    picture, at every level, and the boss stars are named (Safe, Plan, Ready). A Key button in
+    lessons and "What everything means" on the home screen list every picture with one sentence.
+    On-screen text only; the lessons still need no reading.
+  - **Move note (Advanced).** The last move in words ("Bg4: a little weak. Stronger: dxe4.").
+    A move that was taken back does not name the answer.

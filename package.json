@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "validate": "tsx scripts/validate.ts",
+    "audit:advice": "tsx scripts/audit-advice.ts",
     "analyze": "tsx scripts/analyze.ts",
     "assets": "tsx scripts/assets/run.ts",
     "assets:build": "tsx scripts/assets/build.ts",
