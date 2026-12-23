@@ -692,3 +692,7 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
     book name, and a fork, a pin and a skewer to find, with the answers upside down.
   - Everything comes from the opening's lessons and tactics (`components/print/sheet.ts`), so a new
     opening gets a sheet with no extra writing. The picture cards have not changed.
+- 2026-12-23 (round 16, found while checking the live app): **The engine restarts if it does not start.**
+  On a first visit the app saves about 10 MB for offline use, and the engine's own file could stall
+  halfway down beside it, with no error. The coach then thought for ever after the first move.
+  `UciEngine` now gives a start 10 s, then starts the engine afresh with twice as long, up to a minute.

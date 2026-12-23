@@ -69,7 +69,12 @@ interface Job {
   aborted: boolean;
 }
 
+/** How long a start may take before it is tried again: the first try, and the most any later one gets. */
+export const BOOT_MS = 10_000;
+const BOOT_MAX_MS = 60_000;
+
 export class UciEngine implements EngineLike {
+  private bootTimer: ReturnType<typeof setTimeout> | undefined;
   private transport: UciTransport | null = null;
   private ready: Promise<void> | null = null;
   private listeners = new Set<(line: string) => void>();
@@ -83,25 +88,38 @@ export class UciEngine implements EngineLike {
 
   private ensureReady(): Promise<void> {
     if (this.ready) return this.ready;
-    this.ready = new Promise<void>((resolve, reject) => {
-      try {
-        const t = this.makeTransport();
-        this.transport = t;
-        t.onLine((line) => this.listeners.forEach((l) => l(line)));
-        const boot = (line: string) => {
-          if (line === "uciok") this.send("isready");
-          else if (line === "readyok") {
-            this.listeners.delete(boot);
-            resolve();
-          }
-        };
-        this.listeners.add(boot);
-        this.send("uci");
-      } catch (err) {
-        reject(err);
-      }
-    });
+    this.ready = new Promise<void>((resolve, reject) => this.boot(BOOT_MS, resolve, reject));
     return this.ready;
+  }
+
+  /**
+   * Start the engine. Its file can stall halfway down on a first visit (the app is saving
+   * itself for offline use at the same time), and nothing reports that: if the engine has
+   * not answered in time it is started afresh, with longer to do it each time.
+   */
+  private boot(ms: number, resolve: () => void, reject: (err: unknown) => void) {
+    try {
+      const t = this.makeTransport();
+      this.transport = t;
+      t.onLine((line) => this.transport === t && this.listeners.forEach((l) => l(line)));
+      const boot = (line: string) => {
+        if (line === "uciok") this.send("isready");
+        else if (line === "readyok") {
+          clearTimeout(this.bootTimer);
+          this.listeners.delete(boot);
+          resolve();
+        }
+      };
+      this.listeners.add(boot);
+      this.bootTimer = setTimeout(() => {
+        this.listeners.delete(boot);
+        t.terminate();
+        this.boot(Math.min(ms * 2, BOOT_MAX_MS), resolve, reject);
+      }, ms);
+      this.send("uci");
+    } catch (err) {
+      reject(err);
+    }
   }
 
   private send(cmd: string) {
@@ -214,6 +232,7 @@ export class UciEngine implements EngineLike {
   }
 
   dispose(): void {
+    clearTimeout(this.bootTimer);
     try {
       this.send("quit");
     } catch {

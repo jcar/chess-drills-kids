@@ -34,8 +34,9 @@ async function winIt(page: Page) {
     let left = false;
     await expect
       .poll(async () => {
+        // Advice first: read after the index, it could be the next ending's, just put on the board.
+        advice = (await board.getAttribute("data-advice", { timeout: 500 }).catch(() => "")) ?? "";
         left = (await shell.getAttribute("data-index")) !== index || (await shell.getAttribute("data-finished")) === "1";
-        advice = left ? "" : ((await board.getAttribute("data-advice", { timeout: 500 }).catch(() => "")) ?? "");
         return left || !!advice;
       }, { timeout: 15_000, intervals: [60] })
       .toBe(true);
