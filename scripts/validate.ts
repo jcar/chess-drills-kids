@@ -6,9 +6,11 @@
 //      move is a line the opening does not teach) must lose less than a slip and
 //      leave the player no worse than THRESHOLDS.calmFloor.
 //   3. Every 'nudge' habit trap in those lines really is a sound move.
-//   4. Every line the coach can say has a recorded clip.
-// Usage: npm run validate   (add --no-voice to skip check 4 before recording)
+//   4. Every tactics puzzle has one clear trick, and taking what it won is right.
+//   5. Every line the coach can say has a recorded clip.
+// Usage: npm run validate   (add --no-voice to skip check 5 before recording, --tactics to skip 2 and 3)
 
+import { stepsOf, TACTIC_PUZZLES } from "../src/tactics/puzzles.ts";
 import { existsSync, statSync } from "node:fs";
 import { Chess } from "chess.js";
 import { APP_LINES } from "../src/lines/registry.ts";
@@ -22,6 +24,8 @@ import type { OpeningPlugin } from "../src/plugins/types.ts";
 import { createNodeEngine } from "./lib/nodeEngine.ts";
 import { loadPlugins } from "./lib/plugins.ts";
 
+/** A tactic beats the next-best move by at least this (it was picked with 100 to 150). */
+const TRICK_GAP = 60;
 const DEPTH = 14;
 const problems: string[] = [];
 
@@ -95,8 +99,27 @@ async function checkPlugin(p: OpeningPlugin): Promise<string[]> {
 }
 
 // The openings don't depend on each other, so they run side by side.
-problems.push(...(await Promise.all(plugins.map(checkPlugin))).flat());
+if (!process.argv.includes("--tactics")) problems.push(...(await Promise.all(plugins.map(checkPlugin))).flat());
 console.log(`Engine-checked ${checked} player moves at depth ${DEPTH}${calm ? ` (${calm} of them calm choices, held to the wider limit)` : ""}.`);
+
+// Tactics puzzles: the trick is clearly the best move, and taking what it won is as good as anything.
+async function checkTactics(openingId: string): Promise<string[]> {
+  const engine = createNodeEngine();
+  const bad: string[] = [];
+  const top = async (fen: string, multiPV: number) => (await engine.analyze(fen, { depth: DEPTH, movetime: 5000, multiPV })).lines;
+  for (const t of TACTIC_PUZZLES.filter((x) => x.opening === openingId)) {
+    const s = stepsOf(t);
+    const [best, second] = await top(s.trick.fen, 2);
+    if (best?.uci !== s.trick.right[0] || (second && best.cp - second.cp < TRICK_GAP)) bad.push(`tactics: ${t.answer} is not clearly best after "${t.moves}"`);
+    const after = await top(s.take.fen, 6);
+    const take = after[0];
+    if (!after.some((l) => s.take.right.includes(l.uci) && take.cp - l.cp <= THRESHOLDS.slip)) bad.push(`tactics: after ${t.answer} ${t.reply} the best move is ${take?.uci}, not ${t.wins.join("/")} ("${t.moves}")`);
+  }
+  engine.dispose();
+  return bad;
+}
+problems.push(...(await Promise.all(plugins.map((p) => checkTactics(p.id)))).flat());
+console.log(`Engine-checked ${TACTIC_PUZZLES.length} tactics puzzles.`);
 
 if (!process.argv.includes("--no-voice")) {
   const have = new Set(recorded as string[]);

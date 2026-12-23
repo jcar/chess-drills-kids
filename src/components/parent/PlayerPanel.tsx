@@ -1,9 +1,10 @@
 // Everything set or checked for one player in the settings area.
 
-import { MATE_LESSONS, MATE_WORLD } from "../../mates/lessons.ts";
 import { Crown, Star, Timer, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { LEVELS } from "../../game/levels.ts";
+import { MATE_LESSONS, MATE_WORLD } from "../../mates/lessons.ts";
+import { TACTIC_LESSONS, TACTIC_WORLD } from "../../tactics/puzzles.ts";
 import { BOSS_NODE_IDS, PLUGINS } from "../../plugins/registry.ts";
 import { nextBeltProgress, type GoalKind } from "../../game/belts.ts";
 import { BeltKnot } from "../belts/BeltKnot.tsx";
@@ -26,6 +27,12 @@ import { MissedPositions } from "./MissedPositions.tsx";
 import { OpeningPicker } from "./OpeningPicker.tsx";
 import { isOpeningShown } from "../../store/openings.ts";
 import { Section, Toggle, type ConfirmRequest } from "./ui.tsx";
+
+/** Lessons that go with every opening. */
+const EXTRAS = [
+  { id: TACTIC_WORLD.id, title: TACTIC_WORLD.title, nodes: TACTIC_LESSONS },
+  { id: MATE_WORLD.id, title: MATE_WORLD.title, nodes: MATE_LESSONS },
+];
 
 const CROWN_COLOR: Record<CrownKind, string> = { none: "text-slate-700", bronze: "text-orange-400", silver: "text-slate-200", gold: "text-amber-300" };
 
@@ -188,11 +195,11 @@ export function PlayerPanel({
           <Stat label="Lessons done" value={nodesDone} />
         </div>
         <div className="grid gap-4 md:grid-cols-2">
-          {[...PLUGINS, { id: MATE_WORLD.id, title: MATE_WORLD.title, nodes: MATE_LESSONS }].map((plugin) => (
+          {[...PLUGINS, ...EXTRAS].map((plugin) => (
             <div key={plugin.id}>
               <h3 className="mb-2 text-lg font-black">
                 {plugin.title}
-                {plugin.id !== MATE_WORLD.id && !isOpeningShown(PLUGINS, profile, plugin.id) && <span className="ml-2 text-sm font-bold text-slate-400">(turned off)</span>}
+                {!EXTRAS.some((x) => x.id === plugin.id) && !isOpeningShown(PLUGINS, profile, plugin.id) && <span className="ml-2 text-sm font-bold text-slate-400">(turned off)</span>}
               </h3>
               <ol className="flex flex-col gap-1">
                 {plugin.nodes.map((node, i) => {

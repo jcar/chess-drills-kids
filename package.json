@@ -20,7 +20,8 @@
     "analyze": "tsx scripts/analyze.ts",
     "assets": "tsx scripts/assets/run.ts",
     "assets:build": "tsx scripts/assets/build.ts",
-    "puzzles": "tsx scripts/gen-puzzles.ts"
+    "puzzles": "tsx scripts/gen-puzzles.ts",
+    "tactics": "tsx scripts/gen-tactics.ts"
   },
   "dependencies": {
     "@lichess-org/chessground": "^10.5.0",

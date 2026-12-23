@@ -4,7 +4,7 @@
 // the openings they have not put away in the parent area (store/openings.ts).
 
 import { ArtImage } from "../ArtImage.tsx";
-import { ChessKing, ChevronRight, CircleHelp, Crown, Lock, Star, Swords } from "lucide-react";
+import { ChessKing, ChevronRight, CircleHelp, Crown, Lock, Star, Swords, Zap, type LucideIcon } from "lucide-react";
 import { PLUGINS } from "../../plugins/registry.ts";
 import type { OpeningPlugin } from "../../plugins/types.ts";
 import { speak } from "../../audio/VoiceCoach.ts";
@@ -24,6 +24,7 @@ import { homeKey } from "../key/homeKey.tsx";
 import { UpdateToast } from "../../pwa/UpdateToast.tsx";
 import { BUILD, buildDate, versionLabel } from "../../pwa/version.ts";
 import { MATE_LESSONS, MATE_WORLD } from "../../mates/lessons.ts";
+import { TACTIC_LESSONS, TACTIC_WORLD } from "../../tactics/puzzles.ts";
 import { TodayButton } from "../session/TodayButton.tsx";
 
 const ACCENT = {
@@ -35,7 +36,7 @@ const ACCENT = {
 
 const CROWN_COLOR: Record<CrownKind, string> = { none: "", bronze: "text-orange-400", silver: "text-slate-200", gold: "text-amber-300" };
 
-export function WorldSelector({ onOpen, onFinish }: { onOpen: (nodeId: string) => void; onFinish: () => void }) {
+export function WorldSelector({ onOpen, onExtra }: { onOpen: (nodeId: string) => void; onExtra: (page: "tactics" | "finish") => void }) {
   const profile = useActiveProfile();
   const notation = useLevelConfig().notation;
   const [beltOpen, setBeltOpen] = useState(false);
@@ -87,7 +88,10 @@ export function WorldSelector({ onOpen, onFinish }: { onOpen: (nodeId: string) =
           {shownOpenings(PLUGINS, profile).map((plugin) => (
             <OpeningRow key={plugin.id} plugin={plugin} profile={profile} notation={notation} onOpen={onOpen} />
           ))}
-          <FinishBar profile={profile} onTap={onFinish} />
+          <div className="flex gap-2">
+            <ExtraBar testId="tactics-bar" icon={Zap} title={TACTIC_WORLD.title} lessons={TACTIC_LESSONS} look="bg-orange-700" profile={profile} onTap={() => onExtra("tactics")} />
+            <ExtraBar testId="finish-bar" icon={ChessKing} title={MATE_WORLD.title} lessons={MATE_LESSONS} look="bg-violet-700" profile={profile} onTap={() => onExtra("finish")} />
+          </div>
         </div>
         {/* Which version this is. The updater is in Settings, and shows a card here when a new one is ready. */}
         <footer className="-mt-2.5 flex flex-wrap items-center justify-center gap-x-4 px-4 font-bold">
@@ -182,15 +186,14 @@ function OpeningRow({ plugin, profile, notation, onOpen }: { plugin: OpeningPlug
 }
 
 /** Lessons that go with every opening, in a slim bar under them so that home stays one screen. */
-function FinishBar({ profile, onTap }: { profile: Profile; onTap: () => void }) {
-  const done = MATE_LESSONS.filter((l) => profile.nodes[l.id]?.completed).length;
+function ExtraBar({ testId, icon: Icon, title, lessons, look, profile, onTap }: { testId: string; icon: LucideIcon; title: string; lessons: { id: string }[]; look: string; profile: Profile; onTap: () => void }) {
+  const done = lessons.filter((l) => profile.nodes[l.id]?.completed).length;
   return (
-    <button className="btn flex min-h-[60px] w-full items-center gap-3 rounded-2xl bg-violet-700 px-4 text-left" onClick={onTap} data-testid="finish-bar">
-      <ChessKing size={34} className="shrink-0" />
-      <span className="text-xl font-black">{MATE_WORLD.title}</span>
-      <span className="hidden text-base font-bold text-violet-200 sm:inline">How to checkmate</span>
-      <span className="ml-auto text-sm font-extrabold tabular-nums" aria-label={`${done} of ${MATE_LESSONS.length} lessons done`}>
-        {done}/{MATE_LESSONS.length}
+    <button className={`btn flex min-h-[60px] flex-1 items-center gap-3 rounded-2xl px-4 text-left ${look}`} onClick={onTap} data-testid={testId}>
+      <Icon size={32} className="shrink-0" />
+      <span className="text-xl leading-tight font-black">{title}</span>
+      <span className="ml-auto text-sm font-extrabold tabular-nums" aria-label={`${done} of ${lessons.length} lessons done`}>
+        {done}/{lessons.length}
       </span>
       <ChevronRight size={26} className="shrink-0" />
     </button>

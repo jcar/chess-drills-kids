@@ -661,3 +661,18 @@ profiles). Hosting: **GitHub Pages**, with the base path from env and a deploy w
     by themselves where clues do; at fifty the ending starts over, as a draw would.
   - Saved with the lessons (no new field, so no migration). Counts toward "finish lessons" and
     "find checkmates" for belts; no crowns, and no effect on the level. 33 clips ($0.39).
+- 2026-12-23 (round 13; the second of the four next steps): **Tactics.**
+  - The warm-ups had free pieces and mate in one, both a single move. Four lessons now teach
+    tricks that take two: Forks, Pins, Skewers, and a boss that does not say which it is. Home has
+    two slim bars under the openings, Tactics and Finish the Game, and still fits one screen.
+  - **Each puzzle:** play the trick, see it drawn on the board, the opponent answers, then take
+    what was won. A wrong move is shown and taken back; clues work as in the other puzzles. Each
+    lesson starts with one the coach plays, then six to solve. Stars: five of six first time and
+    with no clue is three, three is two.
+  - **From the player's openings:** `scripts/gen-tactics.ts` plays on from the lesson lines, tries
+    every mistake the opponent could make, and keeps those that allow one clear trick. Openings a
+    player has turned off only fill in where their own have too few (skewers are rare). Each go at
+    a lesson brings the next six.
+  - **Checked:** the trick is clearly the best move and wins at least two pawns' worth, at two
+    search depths; `npm run validate` checks every puzzle again. Nothing else can simply be taken.
+  - Saved with the lessons (no migration); no crowns, no effect on the level.

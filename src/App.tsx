@@ -4,7 +4,10 @@ import { primeAudioOnFirstTap } from "./audio/VoiceCoach.ts";
 import { LessonRunner } from "./components/lesson/LessonRunner.tsx";
 import { FinishScreen } from "./components/mates/FinishScreen.tsx";
 import { MateLesson } from "./components/mates/MateLesson.tsx";
+import { TacticsLesson } from "./components/tactics/TacticsLesson.tsx";
+import { TacticsScreen } from "./components/tactics/TacticsScreen.tsx";
 import { findMateLesson } from "./mates/lessons.ts";
+import { findTacticLesson } from "./tactics/puzzles.ts";
 import { WorldSelector } from "./components/map/WorldSelector.tsx";
 import { ParentArea } from "./components/parent/ParentArea.tsx";
 import { ParentGate } from "./components/parent/ParentGate.tsx";
@@ -14,7 +17,7 @@ import { DailySession } from "./components/session/DailySession.tsx";
 import { TournamentWarmup } from "./components/session/TournamentWarmup.tsx";
 import { closeSession, openTournamentWarmup, useSessionNav } from "./components/session/nav.ts";
 
-type View = { name: "map" } | { name: "finish" } | { name: "lesson"; nodeId: string };
+type View = { name: "map" } | { name: "finish" | "tactics" } | { name: "lesson"; nodeId: string };
 
 export default function App() {
   const [view, setView] = useState<View>({ name: "map" });
@@ -48,10 +51,13 @@ export default function App() {
   if (view.name === "lesson") {
     const mate = findMateLesson(view.nodeId);
     if (mate) return <MateLesson key={view.nodeId} lesson={mate} onExit={() => setView({ name: "finish" })} />;
+    const tactic = findTacticLesson(view.nodeId);
+    if (tactic) return <TacticsLesson key={view.nodeId} lesson={tactic} onExit={() => setView({ name: "tactics" })} />;
     const found = findNode(view.nodeId);
     if (found) return <LessonRunner key={view.nodeId} plugin={found.plugin} node={found.node} onExit={() => setView({ name: "map" })} />;
   }
   const open = (nodeId: string) => setView({ name: "lesson", nodeId });
+  if (view.name === "tactics") return <TacticsScreen onOpen={open} onExit={() => setView({ name: "map" })} />;
   if (view.name === "finish") return <FinishScreen onOpen={open} onExit={() => setView({ name: "map" })} />;
-  return <WorldSelector onOpen={open} onFinish={() => setView({ name: "finish" })} />;
+  return <WorldSelector onOpen={open} onExtra={(name) => setView({ name })} />;
 }

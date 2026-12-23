@@ -36,6 +36,10 @@ parent gate). Copy and adapt; never import across repos.
   and grading read it); its queen and rook moves come from `src/generated/mateTables.json`, rebuilt with
   `npm run mates:build` after any change to `options()`. Positions are piece lists (`place("Kg1 Ra1 kd5")`).
   Progress is in `Profile.nodes` under `finish.*`: no crowns, and it never changes the level.
+- `src/tactics/`: "Tactics", two-move puzzles (fork, pin, skewer) from the player's own openings. Not
+  plugins. `motifs.ts` reads a trick off the board; `puzzles.ts` picks a lesson's puzzles from
+  `src/generated/tactics.json`, which `npm run tactics` finds and engine-checks. Progress is in
+  `Profile.nodes` under `tactics.*`, as for the mates. Both pages of cards are `LessonCards.tsx`.
 - `src/audio/`: `SoundEngine` (Web Audio), `VoiceCoach` (plays recorded clips, and nothing else).
 - `src/store/openings.ts`: which openings a player sees (`shownOpenings`). Each player can turn
   openings off in Settings; anything a player chooses from or reviews reads this, not the registry.
@@ -85,6 +89,8 @@ parent gate). Copy and adapt; never import across repos.
 - `npm run test:e2e`: Playwright plays London 1.1 to the stars on iPad portrait + landscape
   (Chromium emulation; WebKit needs `sudo npx playwright install-deps`). `?seed=N` makes the bot repeatable.
 - `npm run mates:build`: works out the checkmate method's move for every queen and rook ending (6 s).
+- `npm run tactics`: finds more tactics puzzles (4 min), then picks and checks the best (`-- --pick` for only that,
+  `-- --lines` for only pins and skewers). Finds are kept in `scripts/.cache/tactics/`.
 - `npm run assets -- --dry | --check | --only=line/` then `npm run assets:build`: Gemini voice/art,
   capped by the ledger in `scripts/.cache/assets/ledger.json` ($30 total).
 
